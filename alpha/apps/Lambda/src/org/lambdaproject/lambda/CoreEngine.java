@@ -203,9 +203,10 @@ final class CoreEngine {
             }
             case "catalog": keys(r); return catalog();
             case "status":
-                keys(r);return new JSONObject().put("ok",true).put("schema_version",1).put("version","0.2.0-operator.86")
+                keys(r);return new JSONObject().put("ok",true).put("schema_version",1).put("version","0.2.0-operator.88")
                     .put("pid",android.os.Process.myPid()).put("active",running.size()).put("tools",new JSONArray(Arrays.asList(TOOLS)))
                     .put("privilege","Android API + explicit allowlisted maintenance root worker; no arbitrary shell").put("storage","private SQLite; recent 200 jobs in list; receipts retained");
+            case "badble_status": keys(r);return new JSONObject().put("ok",true).put("result",AuditTools.badbleStatusNow(context));
             case "list": {
                 keys(r,"include_hidden"); boolean hidden=bool(r,"include_hidden",false); JSONArray list=new JSONArray();
                 try(Cursor rows=db.query("jobs",new String[]{"record"},null,null,null,null,"created DESC","200")){

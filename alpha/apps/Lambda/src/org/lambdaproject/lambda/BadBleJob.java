@@ -38,6 +38,7 @@ final class BadBleJob {
         });
         engine.setKeyDelay(delay);
         try{
+            publish("Preparando teclado HID…");
             if(!engine.start())throw new IllegalStateException("hid_start_failed");
             long deadline=SystemClock.elapsedRealtime()+10000;
             while(!engine.isRegistered()){

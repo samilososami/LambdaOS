@@ -40,3 +40,13 @@ diálogo** con la app actual. Para automatizarlo habría que instalar Lambda com
   `alpha/scripts/lambda-cli` y depende de `adb` en el host. Funciona como `kali` y como root
   (`sudo lambda-cli`) sin ruta absoluta.
 - Web (WebUSB, reutilizando `LexAdb`) queda como fase 1b; compartirá el mismo contrato de comandos.
+
+## Terminal y latencia
+
+- El REPL usa `readline`: historial persistente en `~/.config/lambda-cli/history`, flechas ↑/↓,
+  `Ctrl+A` inicio de línea, `Ctrl+K` borra la línea, `Tab` autocompleta comandos y `clear` limpia
+  la pantalla.
+- `status` consulta `badble_status` directamente por RPC, sin crear un job; medido ~1,3 s incluyendo
+  arranque de Python/ADB.
+- `--host` ya no hace `scan_all`: usa el host emparejado directamente. `snapshot_id` es opcional.
+- `lambda-cli` deduplica hosts y el motor HID bloquea runners dobles.

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import readline
 import re
 import shlex
 import subprocess
@@ -126,14 +127,10 @@ def save_state(value: dict):
 
 
 def badble_hosts(serial: str | None) -> list[dict]:
-    response = rpc(serial, "submit", {"tool": "bluetooth.badble_status", "args": {},
-                                      "request_id": f"lambda-cli-hosts-{int(time.time() * 1000)}"})
+    response = rpc(serial, "badble_status", {})
     if not response.get("ok"):
-        die(response.get("detail") or response.get("error") or "bluetooth.badble_status falló")
-    job = wait_job(serial, response["job"]["id"])
-    if job.get("state") not in ("completed", "partial"):
-        die(f"bluetooth.badble_status: {job.get('state')} {job.get('error') or ''}")
-    return job.get("result", {}).get("devices", [])
+        die(response.get("detail") or response.get("error") or "badble_status falló")
+    return response.get("result", {}).get("devices", [])
 
 
 def ensure_defaults(serial: str | None):
@@ -255,6 +252,7 @@ def payload_text(serial: str | None, value: str) -> str:
     path = value
     if not value.startswith("/"):
         candidate = f"{DEFAULT_DIR}/{value}"
+        if value.lower().endswith(".txt"): ensure_defaults(serial)
         exists = shell(serial, f"[ -f {shlex.quote(candidate)} ] && echo yes || echo no").strip()
         if exists == "yes":
             path = candidate
@@ -287,12 +285,6 @@ def wait_job(serial: str | None, job_id: str) -> dict:
 
 
 def cmd_run(serial: str | None, options: dict):
-    ensure_defaults(serial)
-    try:
-        rpc(serial, "submit", {"tool": "bluetooth.badble_disconnect", "args": {},
-                               "request_id": f"lambda-cli-prep-{int(time.time() * 1000)}"})
-    except SystemExit:
-        pass
     devices = badble_hosts(serial)
     selected = state().get("selected", [])
     hosts = resolve_hosts(devices, options["hosts"]) if options["hosts"] else []
@@ -303,6 +295,10 @@ def cmd_run(serial: str | None, options: dict):
     payload = payload_text(serial, options["payload"])
     if not payload.strip():
         die("el payload está vacío")
+    if any(d.get("connected") for d in devices):
+        response = rpc(serial, "submit", {"tool": "bluetooth.badble_disconnect", "args": {},
+                                           "request_id": f"lambda-cli-prep-{int(time.time() * 1000)}"})
+        if response.get("ok"): wait_job(serial, response["job"]["id"])
     interval = options["interval"]
     hosts = unique_hosts(hosts)
     print(f"Payload: {len(payload)} caracteres · intervalo {interval} ms · {len(hosts)} host(s)")
@@ -336,6 +332,7 @@ def usage():
     print("  lambda-cli bluetooth.badble --host s23u --payload LambduckyScript.txt")
     print("  lambda-cli bluetooth.badble --host s23u --payload /sdcard/DuckyScript/test.txt")
     print("  --keys-interval 5..200 (default 5)")
+    print("  clear · help · exit; historial con ↑/↓, Tab autocompleta, Ctrl+A inicio, Ctrl+K borra línea")
     print("  --payload sin valor abrirá el editor en la fase 2")
 
 
@@ -388,8 +385,47 @@ def dispatch(args: list[str], serial: str | None):
     cmd_run(serial, {"hosts": hosts, "payload": payload, "interval": interval})
 
 
+COMMANDS = [
+    "bluetooth.badble", "status", "discoverable", "select", "connect", "disconnect",
+    "clear", "help", "exit", "quit", "--host", "--payload", "--keys-interval",
+]
+HISTORY = Path.home() / ".config" / "lambda-cli" / "history"
+
+
+def setup_readline():
+    try:
+        if HISTORY.exists(): readline.read_history_file(str(HISTORY))
+        readline.set_history_length(500)
+        readline.parse_and_bind("tab: complete")
+        def complete(text, state):
+            line = readline.get_line_buffer()
+            words = line.split()
+            if words and words[0] in ("bluetooth.badble", "badble"):
+                options = COMMANDS[1:]
+            else:
+                options = COMMANDS
+            matches = [word for word in options if word.startswith(text)]
+            return matches[state] if state < len(matches) else None
+        readline.set_completer(complete)
+    except Exception:
+        pass
+
+
+def save_history():
+    try:
+        HISTORY.parent.mkdir(parents=True, exist_ok=True)
+        readline.write_history_file(str(HISTORY))
+    except Exception:
+        pass
+
+
+def clear_screen():
+    print("\033[2J\033[H", end="", flush=True)
+
+
 def repl(serial: str | None):
     print(BANNER)
+    setup_readline()
     serial = serial or detect_serial(True)
     print(f"ADB: {serial or 'sin dispositivo'}")
     print("Comandos: status · discoverable · select <host...> · --host <host> --payload <texto|archivo>")
@@ -399,11 +435,16 @@ def repl(serial: str | None):
             line = input("lambda-cli> ").strip()
         except (EOFError, KeyboardInterrupt):
             print()
+            save_history()
             return
         if not line:
             continue
         if line in ("exit", "quit"):
+            save_history()
             return
+        if line == "clear":
+            clear_screen()
+            continue
         if line in ("help", "?"):
             usage()
             continue
@@ -428,6 +469,9 @@ def main():
     args = sys.argv[1:]
     if not args:
         repl(serial)
+        return
+    if args[0] == "clear":
+        clear_screen()
         return
     if args[0] in ("-h", "--help", "help"):
         usage()

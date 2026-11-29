@@ -30,8 +30,8 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
 
 ## Estado y prueba
 
-- - `0.2.0-operator.86` (versionCode 106), APK sha256
-  `07c372a80b1d61426b5a5c22d9ff02a4301ad7d9885165a097ca9a3cbdf5407c`.
+- - `0.2.0-operator.88` (versionCode 108), APK sha256
+  `a1d225305a555bec2fcc4cfe07cd30957bed467f81e94430153af27c51a66475`.
 - Verificado: la ficha abre, registra el perfil HID (`Teclado HID activo`), el PC descubre el S10
   como `LambdaOperator` y aparece el botón de visibilidad.
 - **Pendiente**: validar una inyección de teclas real en el host (el puente Core se probó con `WAIT`,
@@ -84,3 +84,8 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
 
 - `lambda-cli` deduplica hosts por dirección antes de ejecutar y `BadBle` solo permite un runner por
   conexión; ya no se repite el payload en el mismo host.
+
+## Latencia del payload
+
+- El CLI omite `scan_all` cuando se usa `--host`; el job BadBLE mide ~2 s y el comando completo
+  ~5,5 s incluyendo arranque ADB. `status` directo ~1,3 s.

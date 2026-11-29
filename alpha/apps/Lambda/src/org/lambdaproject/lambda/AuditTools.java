@@ -135,14 +135,16 @@ final class AuditTools {
         c.sendBroadcast(new Intent(BadBleSession.DISCONNECT_ACTION).setPackage(c.getPackageName()));
         return new JSONObject().put("session",false).put("summary","BadBLE session stopped.");
     }
-    private JSONObject badbleStatus()throws Exception {
-        permission(Manifest.permission.BLUETOOTH_CONNECT);BluetoothManager manager=c.getSystemService(BluetoothManager.class);
+    private JSONObject badbleStatus()throws Exception {return badbleStatusNow(c);}
+    static JSONObject badbleStatusNow(Context context)throws Exception {
+        if(context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED)throw new SecurityException("Grant "+Manifest.permission.BLUETOOTH_CONNECT);
+        BluetoothManager manager=context.getSystemService(BluetoothManager.class);
         BluetoothAdapter adapter=manager==null?null:manager.getAdapter();if(adapter==null)throw new IllegalStateException("bluetooth_unavailable");
         Set<String> connected=new HashSet<>();
         try{for(BluetoothDevice d:manager.getConnectedDevices(BluetoothProfile.HID_DEVICE))connected.add(d.getAddress().toUpperCase(Locale.ROOT));}catch(Exception ignored){}
         JSONArray rows=new JSONArray();for(BluetoothDevice d:adapter.getBondedDevices()){
             String name=d.getName();if(name==null)name="";
-            rows.put(new JSONObject().put("address",d.getAddress()).put("name",name).put("bond_state",d.getBondState()).put("connected",connected.contains(d.getAddress().toUpperCase(Locale.ROOT))||BadBleSession.isConnected(d.getAddress())||d.getAddress().equalsIgnoreCase(BadBleState.address(c))));
+            rows.put(new JSONObject().put("address",d.getAddress()).put("name",name).put("bond_state",d.getBondState()).put("connected",connected.contains(d.getAddress().toUpperCase(Locale.ROOT))||BadBleSession.isConnected(d.getAddress())||d.getAddress().equalsIgnoreCase(BadBleState.address(context))));
         }
         return new JSONObject().put("devices",rows).put("summary",rows.length()+" paired hosts · "+connected.size()+" connected")
             .put("scope","Paired HID hosts and current HID profile connections. No pairing is initiated.");
