@@ -16,6 +16,7 @@
 
 <p align="center">
   <a href="https://lambdaos.samilososami.com/">Website</a> ·
+  <a href="https://lambdaos.samilososami.com/cli">Lambda CLI</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
   <a href="docs/DEVELOPMENT.md">Development</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
