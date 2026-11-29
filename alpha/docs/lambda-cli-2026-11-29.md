@@ -6,7 +6,7 @@ Cliente Python mínimo que actúa como puente ADB → Lambda Core. No reimplemen
 ## Uso
 
 ```bash
-LAMBDA_SERIAL=192.168.1.146:5555 alpha/scripts/lambda-cli status
+LAMBDA_SERIAL=USB_OR_WIFI_SERIAL alpha/scripts/lambda-cli status
 LAMBDA_SERIAL=... alpha/scripts/lambda-cli bluetooth.badble discoverable
 LAMBDA_SERIAL=... alpha/scripts/lambda-cli bluetooth.badble select s23u
 LAMBDA_SERIAL=... alpha/scripts/lambda-cli bluetooth.badble --host s23u --payload "STRING hola\nENTER"
