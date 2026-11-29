@@ -58,6 +58,8 @@
   const state = {
     device: null,
     authorized: false,
+    approvalId: null,
+    webToken: null,
     devices: [],
     selected: new Set(JSON.parse(localStorage.getItem("lambda-cli-selected") || "[]")),
     editorHosts: [],
@@ -116,10 +118,15 @@
     const request = await core("web_cli_request", {
       client: "Lambda CLI Web", origin: location.origin,
     }, true);
+    state.approvalId = request.request_id;
     print("Approval requested on the S10: \"El ordenador conectado solicita acceder a CLI web\".", "dim");
     for (let i = 0; i < 240; i++) {
-      const reply = await core("web_cli_status", { request_id: request.request_id }, true);
-      if (reply.state === "allowed") return;
+      const reply = await core("web_cli_status", { request_id: state.approvalId }, true);
+      if (reply.state === "allowed") {
+        state.webToken = reply.token || null;
+        if (!state.webToken) throw new Error("S10 approved without a web token; update Lambda Core.");
+        return;
+      }
       if (reply.state === "denied") throw new Error("Access denied on the S10.");
       if (reply.state === "expired") throw new Error("The approval request expired on the S10.");
       await new Promise((resolve) => setTimeout(resolve, 500));
@@ -159,6 +166,8 @@
     try { await window.LexAdb.close(); } catch (_) {}
     state.device = null;
     state.authorized = false;
+    state.approvalId = null;
+    state.webToken = null;
     updateUsb();
     print("USB disconnected.", "dim");
   }
@@ -227,6 +236,32 @@
     for (const entry of reply.tools || []) {
       print(entry.name + "  —  " + (entry.effect || "Core operation"));
     }
+  }
+
+  async function submit(tool, args = {}, progress = null) {
+    if (!state.webToken || !state.approvalId) throw new Error("Approve this browser on the S10 first.");
+    const reply = await core("web_submit", {
+      approval_id: state.approvalId,
+      request_id: "web-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8),
+      token: state.webToken,
+      tool,
+      args,
+    });
+    const id = reply.job.id;
+    let last = "";
+    for (let i = 0; i < 320; i++) {
+      const jobReply = await core("get", { id });
+      const job = jobReply.job;
+      const message = job.progress && (job.progress.status || job.progress.profile);
+      if (message && message !== last) {
+        print(message, "dim");
+        last = message;
+        if (progress) progress(message);
+      }
+      if (!["queued", "running"].includes(job.state)) return job;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    throw new Error("job timeout");
   }
 
   async function selectHosts(names) {

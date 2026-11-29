@@ -30,8 +30,8 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
 
 ## Estado y prueba
 
-- - `0.2.0-operator.90` (versionCode 110), APK sha256
-  `0880dc90da00c825c6cbe57246cb7ccb06f95f72533351a504ff4b03510ed1d2`.
+- - `0.2.0-operator.91` (versionCode 111), APK sha256
+  `b13fc4b52d9bc4f0831b2a645132ff8afab440979df3a98532f673026350cf60`.
 - Verificado: la ficha abre, registra el perfil HID (`Teclado HID activo`), el PC descubre el S10
   como `LambdaOperator` y aparece el botón de visibilidad.
 - **Pendiente**: validar una inyección de teclas real en el host (el puente Core se probó con `WAIT`,
@@ -89,3 +89,11 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
 
 - El CLI omite `scan_all` cuando se usa `--host`; el job BadBLE mide ~2 s y el comando completo
   ~5,5 s incluyendo arranque ADB. `status` directo ~1,3 s.
+
+## Web CLI approval
+
+- `web_cli_request` / `web_cli_status` show a high-priority S10 notification:
+  `El ordenador conectado solicita acceder a CLI web`, labelled client and declared origin.
+- `web_submit` requires the approved request id and a per-request token; unapproved/mismatched
+  submissions return `web_cli_not_authorized` / `web_cli_token_mismatch`.
+- Client/origin are stripped of control characters and shown as declared origin, not verified identity.

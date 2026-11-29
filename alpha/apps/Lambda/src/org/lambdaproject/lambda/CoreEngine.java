@@ -36,6 +36,7 @@ final class CoreEngine {
     private final java.util.Map<String,Long> connectSince=new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Map<String,String> webCliStates=new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Map<String,Long> webCliSince=new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<String,String> webCliTokens=new java.util.concurrent.ConcurrentHashMap<>();
     private final ExecutorService executor=Executors.newSingleThreadExecutor();
     private final ConcurrentHashMap<String,Job> running=new ConcurrentHashMap<>();
     private CoreEngine(Context c) {
@@ -158,8 +159,10 @@ final class CoreEngine {
                 keys(r,"client","origin");
                 String client=r.optString("client","Web CLI"),origin=r.optString("origin","");
                 if(client.length()>80||origin.length()>200)throw new IllegalArgumentException("invalid_web_cli_identity");
+                client=safeNotifyText(client,80);origin=safeNotifyText(origin,200);
                 String request="web-"+java.util.UUID.randomUUID().toString();
                 webCliStates.put(request,"pending");webCliSince.put(request,System.currentTimeMillis());
+                webCliTokens.put(request,java.util.UUID.randomUUID().toString());
                 CoreService.showWebCliPrompt(context,request,client,origin);
                 return new JSONObject().put("ok",true).put("request_id",request).put("state","pending");
             }
@@ -170,7 +173,9 @@ final class CoreEngine {
                 long since=webCliSince.getOrDefault(request,0L);
                 if(state==null)return new JSONObject().put("ok",false).put("error","unknown_request");
                 if("pending".equals(state)&&System.currentTimeMillis()-since>120000){state="expired";webCliStates.put(request,state);}
-                return new JSONObject().put("ok",true).put("request_id",request).put("state",state);
+                JSONObject out=new JSONObject().put("ok",true).put("request_id",request).put("state",state);
+                if("allowed".equals(state)&&webCliTokens.containsKey(request))out.put("token",webCliTokens.get(request));
+                return out;
             }
             case "connect_forget": {
                 keys(r,"host");
@@ -223,7 +228,7 @@ final class CoreEngine {
             }
             case "catalog": keys(r); return catalog();
             case "status":
-                keys(r);return new JSONObject().put("ok",true).put("schema_version",1).put("version","0.2.0-operator.90")
+                keys(r);return new JSONObject().put("ok",true).put("schema_version",1).put("version","0.2.0-operator.91")
                     .put("pid",android.os.Process.myPid()).put("active",running.size()).put("tools",new JSONArray(Arrays.asList(TOOLS)))
                     .put("privilege","Android API + explicit allowlisted maintenance root worker; no arbitrary shell").put("storage","private SQLite; recent 200 jobs in list; receipts retained");
             case "badble_status": keys(r);return new JSONObject().put("ok",true).put("result",AuditTools.badbleStatusNow(context));
@@ -238,6 +243,7 @@ final class CoreEngine {
             case "cancel": {keys(r,"id");String id=id(r,"id");JSONObject record=load(id);Job job=running.get(id);
                 if(job!=null){job.cancelled=true;record=job.record;record.put("cancel_requested",true);save(record);}
                 return new JSONObject().put("ok",true).put("job",record);}
+            case "web_submit": return webSubmit(r,uid);
             case "submit": return submit(r,uid);
             default: throw new IllegalArgumentException("unknown_method");
         }
@@ -371,6 +377,22 @@ final class CoreEngine {
             entries.put(new JSONObject().put("name",tool).put("version",1).put("effect",effect).put("arguments",schema));
         }
         return new JSONObject().put("ok",true).put("schema_version",1).put("tools",entries);
+    }
+    private JSONObject webSubmit(JSONObject r,int uid)throws Exception {
+        keys(r,"approval_id","request_id","token","tool","args","hidden");
+        String request=id(r,"approval_id"),token=r.getString("token");
+        String state=webCliStates.get(request);
+        long since=webCliSince.getOrDefault(request,0L);
+        if(!"allowed".equals(state)||since==0L||System.currentTimeMillis()-since>1800000L)throw new IllegalStateException("web_cli_not_authorized");
+        if(!token.equals(webCliTokens.get(request)))throw new IllegalStateException("web_cli_token_mismatch");
+        JSONObject forwarded=new JSONObject().put("tool",r.getString("tool")).put("args",
+            r.has("args")?r.getJSONObject("args"):new JSONObject()).put("request_id",id(r,"request_id"));
+        if(r.has("hidden"))forwarded.put("hidden",r.optBoolean("hidden",false));
+        return submit(forwarded,uid);
+    }
+    private static String safeNotifyText(String value,int max){
+        String clean=value==null?"":value.replaceAll("[\\p{Cntrl}]"," ").replaceAll("\\s+"," ").trim();
+        return clean.length()>max?clean.substring(0,max):clean;
     }
     private JSONObject submit(JSONObject r,int uid)throws Exception {
         keys(r,"tool","args","request_id","hidden");

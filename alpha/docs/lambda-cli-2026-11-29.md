@@ -71,3 +71,10 @@ diálogo** con la app actual. Para automatizarlo habría que instalar Lambda com
 - Al conectar USB, Core pide autorización en el S10 con una notificación:
   `El ordenador conectado solicita acceder a CLI web`; el navegador espera a `allowed`.
 - La terminal web es genérica: `status`, `tools`, `run <tool>`, `hosts`, y el editor DuckyScript.
+
+## Web CLI (Core generic)
+
+- `https://lambdaos.samilososami.com/cli` uses WebUSB and the same Core tools.
+- `status`, `tools`, `run <tool> [--key value]`; `hosts`/`select`/`connect` remain BadBLE shortcuts.
+- Web submissions use `web_submit` with an approval id/token; the S10 displays the authorization
+  notification before the browser is allowed to call Core.

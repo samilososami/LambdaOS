@@ -215,7 +215,7 @@ public final class CoreService extends Service {
         channel.setDescription("Solicitudes de conexión desde Lambda CLI web");
         nm.createNotificationChannel(channel);
         String text="El ordenador conectado solicita acceder a CLI web";
-        String detail=text+"\n"+client+(origin.isEmpty()?"":" · "+origin);
+        String detail=text+"\nCliente: "+safeDisplay(client,80)+"\nOrigen declarado (no verificado): "+safeDisplay(origin,200);
         PendingIntent allow=PendingIntent.getService(c,requestCode(request,1),
             new Intent(c,CoreService.class).setAction("web_cli_allow").putExtra("request",request),
             PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
@@ -233,6 +233,10 @@ public final class CoreService extends Service {
             .addAction(new Notification.Action.Builder(null,"Permitir",allow).build())
             .addAction(new Notification.Action.Builder(null,"Denegar",deny).build())
             .build());
+    }
+    private static String safeDisplay(String value,int max){
+        String clean=value==null?"":value.replaceAll("[\\p{Cntrl}]"," ").replaceAll("\\s+"," ").trim();
+        return clean.length()>max?clean.substring(0,max):clean;
     }
     static void cancelWebCliPrompt(Context c,String request){
         c.getSystemService(NotificationManager.class).cancel(webCliNotificationId(request));
