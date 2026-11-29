@@ -28,6 +28,34 @@
     "editor", "clear", "help", "exit", "--host", "--payload", "--keys-interval",
   ];
 
+  // Keep the raw ADB shell inside this closure. The page only exposes
+  // Core RPC plus the narrow file operations the editor needs.
+  const rawAdb = window.LexAdb;
+  if (rawAdb) {
+    const allowedPath = (path) => typeof path === "string" &&
+      (path === DEFAULT_DIR || path.startsWith(DEFAULT_DIR + "/"));
+    window.LexAdb = {
+      supported: rawAdb.supported,
+      connect: rawAdb.connect,
+      close: rawAdb.close,
+      deviceName: rawAdb.deviceName,
+      core: rawAdb.core,
+      readFile: (path) => {
+        if (!allowedPath(path)) throw new Error("path outside " + DEFAULT_DIR);
+        return rawAdb.shell("cat " + shellQuote(path));
+      },
+      listFiles: (directory) => {
+        if (!allowedPath(directory)) throw new Error("path outside " + DEFAULT_DIR);
+        return rawAdb.shell("ls -1 " + shellQuote(directory) + " 2>/dev/null");
+      },
+      writeFile: (path, text) => {
+        if (!allowedPath(path) || !path.endsWith(".txt")) throw new Error("invalid save path");
+        const encoded = bytesToBase64(new TextEncoder().encode(text));
+        return rawAdb.shell("printf %s " + shellQuote(encoded) + " | base64 -d > " + shellQuote(path));
+      },
+    };
+  }
+
   const state = {
     device: null,
     devices: [],
@@ -133,11 +161,6 @@
 
   function shellQuote(value) {
     return "'" + String(value).replace(/'/g, "'\\''") + "'";
-  }
-
-  async function shell(command) {
-    if (!state.device) throw new Error("Connect USB first.");
-    return window.LexAdb.shell(command);
   }
 
   function findHosts(names) {
@@ -287,12 +310,12 @@
   async function readRemoteFile(name) {
     const path = name.startsWith("/") ? name : DEFAULT_DIR + "/" + name;
     if (!path.startsWith(DEFAULT_DIR + "/")) throw new Error("use a file inside " + DEFAULT_DIR);
-    return shell("cat " + shellQuote(path));
+    return window.LexAdb.readFile(path);
   }
 
   async function listFiles() {
     try {
-      const raw = await shell("ls -1 " + shellQuote(DEFAULT_DIR) + " 2>/dev/null");
+      const raw = await window.LexAdb.listFiles(DEFAULT_DIR);
       state.files = raw.split(/\r?\n/).map((line) => line.trim()).filter((name) => name.toLowerCase().endsWith(".txt"));
     } catch (_) {
       state.files = [];
@@ -313,8 +336,7 @@
     const clean = name.trim();
     if (!/^[A-Za-z0-9._-]+\.txt$/.test(clean)) throw new Error("use a simple .txt filename");
     const path = DEFAULT_DIR + "/" + clean;
-    const encoded = bytesToBase64(new TextEncoder().encode(payload));
-    await shell("printf %s " + shellQuote(encoded) + " | base64 -d > " + shellQuote(path));
+    await window.LexAdb.writeFile(path, payload);
     return path;
   }
 
