@@ -160,6 +160,14 @@ def print_hosts(devices: list[dict], selected: list[str]):
         print("\nseleccionados: " + ", ".join(selected))
 
 
+def unique_hosts(devices: list[dict]) -> list[dict]:
+    seen=set();result=[]
+    for d in devices:
+        key=d.get("address","").lower()
+        if key and key not in seen: seen.add(key);result.append(d)
+    return result
+
+
 def resolve_hosts(devices: list[dict], names: list[str]) -> list[dict]:
     found = []
     for wanted in names:
@@ -170,11 +178,11 @@ def resolve_hosts(devices: list[dict], names: list[str]) -> list[dict]:
         if len({d["address"] for d in matches}) > 1:
             die(f"host ambiguo: {wanted}")
         found.append(matches[0])
-    return found
+    return unique_hosts(found)
 
 
 def cmd_status(serial: str | None):
-    devices = badble_hosts(serial)
+    devices = unique_hosts(badble_hosts(serial))
     print_hosts(devices, state().get("selected", []))
 
 
@@ -204,11 +212,11 @@ def cmd_connect(serial: str | None, names: list[str]):
     hosts = resolve_hosts(devices, names) if names else [d for d in devices if d.get("address") in state().get("selected", [])]
     if not hosts:
         die("no hay host seleccionado; usa select <host> o connect <host>")
-    snapshot = scan_snapshot(serial)
+    hosts = unique_hosts(hosts)
     for host in hosts:
         response = rpc(serial, "submit", {
             "tool": "bluetooth.badble_connect",
-            "args": {"snapshot_id": snapshot, "address": host["address"],
+            "args": {"address": host["address"],
                      "name": "LambdaBLE", "authorized": True},
             "request_id": f"lambda-cli-connect-{int(time.time() * 1000)}",
         })
@@ -296,15 +304,14 @@ def cmd_run(serial: str | None, options: dict):
     if not payload.strip():
         die("el payload está vacío")
     interval = options["interval"]
-    print("Escaneando hosts…")
-    snapshot = scan_snapshot(serial)
+    hosts = unique_hosts(hosts)
     print(f"Payload: {len(payload)} caracteres · intervalo {interval} ms · {len(hosts)} host(s)")
     for host in hosts:
         name = host.get("name") or host.get("address")
         print(f"Ejecutando en {name}...")
         response = rpc(serial, "submit", {
             "tool": "bluetooth.badble",
-            "args": {"snapshot_id": snapshot, "address": host["address"],
+            "args": {"address": host["address"],
                      "payload": payload, "delay_ms": interval,
                      "name": "LambdaBLE", "authorized": True},
             "request_id": f"lambda-cli-badble-{int(time.time() * 1000)}",

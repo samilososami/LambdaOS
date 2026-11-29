@@ -203,7 +203,7 @@ final class CoreEngine {
             }
             case "catalog": keys(r); return catalog();
             case "status":
-                keys(r);return new JSONObject().put("ok",true).put("schema_version",1).put("version","0.2.0-operator.84")
+                keys(r);return new JSONObject().put("ok",true).put("schema_version",1).put("version","0.2.0-operator.86")
                     .put("pid",android.os.Process.myPid()).put("active",running.size()).put("tools",new JSONArray(Arrays.asList(TOOLS)))
                     .put("privilege","Android API + explicit allowlisted maintenance root worker; no arbitrary shell").put("storage","private SQLite; recent 200 jobs in list; receipts retained");
             case "list": {
@@ -326,7 +326,8 @@ final class CoreEngine {
                 required.put("address").put("characteristic_uuid").put("authorized");effect="single_zero_byte_gatt_write_probe";
             }
             if(tool.equals("bluetooth.badble")){
-                properties.put("address",new JSONObject().put("type","string").put("description","Paired host address from a scan snapshot less than 5 minutes old"));
+                properties.put("snapshot_id",new JSONObject().put("type","string").put("description","Optional scan snapshot; omitted for a directly selected paired host"));
+                properties.put("address",new JSONObject().put("type","string").put("description","Paired host address; the job verifies BOND_BONDED"));
                 properties.put("payload",new JSONObject().put("type","string").put("description","DuckyScript payload; maximum 8 KiB/600 lines"));
                 properties.put("delay_ms",new JSONObject().put("type","integer").put("minimum",5).put("maximum",200).put("description","Delay between keys; default 18; use WAIT for longer pauses"));
                 properties.put("name",new JSONObject().put("type","string").put("pattern","^[\\x20-\\x7e]{1,32}$").put("description","Optional visible adapter name during the job"));
@@ -335,7 +336,8 @@ final class CoreEngine {
             }
             if(tool.equals("bluetooth.badble_status")){effect="paired_and_connected_hid_hosts";}
             if(tool.equals("bluetooth.badble_connect")){
-                properties.put("address",new JSONObject().put("type","string").put("description","Paired host address from a scan snapshot less than 5 minutes old"));
+                properties.put("snapshot_id",new JSONObject().put("type","string").put("description","Optional scan snapshot; omitted for a directly selected paired host"));
+                properties.put("address",new JSONObject().put("type","string").put("description","Paired host address; the session verifies BOND_BONDED"));
                 properties.put("name",new JSONObject().put("type","string").put("pattern","^[\\x20-\\x7e]{1,32}$"));
                 properties.put("authorized",new JSONObject().put("type","boolean"));
                 required.put("address").put("authorized");effect="connect_to_paired_hid_host";
@@ -430,32 +432,36 @@ final class CoreEngine {
                 if(!a.getString("characteristic_uuid").matches("(?i)[0-9a-f-]{4,36}"))throw new IllegalArgumentException("invalid_characteristic_uuid");
                 if(!bool(a,"authorized",false))throw new IllegalArgumentException("target_authorization_required");break;
             case "bluetooth.badble": {
-                keys(a,"snapshot_id","address","payload","delay_ms","name","authorized");id(a,"snapshot_id");
+                keys(a,"snapshot_id","address","payload","delay_ms","name","authorized");
                 String address=a.getString("address");
                 if(!address.matches("(?i)([0-9a-f]{2}:){5}[0-9a-f]{2}"))throw new IllegalArgumentException("invalid_address");
                 Object payload=a.opt("payload");if(!(payload instanceof String)||((String)payload).trim().isEmpty()||((String)payload).length()>8192||((String)payload).split("\n",-1).length>600)throw new IllegalArgumentException("invalid_payload");
                 if(a.has("delay_ms")){Object d=a.opt("delay_ms");if(!(d instanceof Integer)||(Integer)d<5||(Integer)d>200)throw new IllegalArgumentException("invalid_delay_ms");}
                 if(a.has("name")){Object n=a.opt("name");if(!(n instanceof String)||!((String)n).matches("[\\x20-\\x7e]{1,32}"))throw new IllegalArgumentException("invalid_name");}
                 if(!bool(a,"authorized",false))throw new IllegalArgumentException("target_authorization_required");
-                JSONObject snap=snapshot(a,"bluetooth.scan_all","bluetooth.classic_scan","bluetooth.ble_scan");
-                if(System.currentTimeMillis()-snap.getLong("created_ms")>300000)throw new IllegalArgumentException("snapshot_expired");
-                boolean found=false;JSONArray devices=snap.getJSONObject("result").getJSONArray("devices");
-                for(int i=0;i<devices.length();i++)if(address.equalsIgnoreCase(devices.getJSONObject(i).optString("address"))){found=true;break;}
-                if(!found)throw new IllegalArgumentException("target_not_in_snapshot");
+                if(a.has("snapshot_id")){id(a,"snapshot_id");
+                    JSONObject snap=snapshot(a,"bluetooth.scan_all","bluetooth.classic_scan","bluetooth.ble_scan");
+                    if(System.currentTimeMillis()-snap.getLong("created_ms")>300000)throw new IllegalArgumentException("snapshot_expired");
+                    boolean found=false;JSONArray devices=snap.getJSONObject("result").getJSONArray("devices");
+                    for(int i=0;i<devices.length();i++)if(address.equalsIgnoreCase(devices.getJSONObject(i).optString("address"))){found=true;break;}
+                    if(!found)throw new IllegalArgumentException("target_not_in_snapshot");
+                }
                 break;
             }
             case "bluetooth.badble_status": keys(a);break;
             case "bluetooth.badble_connect": {
-                keys(a,"snapshot_id","address","name","authorized");id(a,"snapshot_id");
+                keys(a,"snapshot_id","address","name","authorized");
                 String address=a.getString("address");
                 if(!address.matches("(?i)([0-9a-f]{2}:){5}[0-9a-f]{2}"))throw new IllegalArgumentException("invalid_address");
                 if(a.has("name")){Object n=a.opt("name");if(!(n instanceof String)||!((String)n).matches("[\\x20-\\x7e]{1,32}"))throw new IllegalArgumentException("invalid_name");}
                 if(!bool(a,"authorized",false))throw new IllegalArgumentException("target_authorization_required");
-                JSONObject snap=snapshot(a,"bluetooth.scan_all","bluetooth.classic_scan","bluetooth.ble_scan");
-                if(System.currentTimeMillis()-snap.getLong("created_ms")>300000)throw new IllegalArgumentException("snapshot_expired");
-                boolean found=false;JSONArray devices=snap.getJSONObject("result").getJSONArray("devices");
-                for(int i=0;i<devices.length();i++)if(address.equalsIgnoreCase(devices.getJSONObject(i).optString("address"))){found=true;break;}
-                if(!found)throw new IllegalArgumentException("target_not_in_snapshot");
+                if(a.has("snapshot_id")){id(a,"snapshot_id");
+                    JSONObject snap=snapshot(a,"bluetooth.scan_all","bluetooth.classic_scan","bluetooth.ble_scan");
+                    if(System.currentTimeMillis()-snap.getLong("created_ms")>300000)throw new IllegalArgumentException("snapshot_expired");
+                    boolean found=false;JSONArray devices=snap.getJSONObject("result").getJSONArray("devices");
+                    for(int i=0;i<devices.length();i++)if(address.equalsIgnoreCase(devices.getJSONObject(i).optString("address"))){found=true;break;}
+                    if(!found)throw new IllegalArgumentException("target_not_in_snapshot");
+                }
                 break;
             }
             case "bluetooth.badble_disconnect": keys(a);break;

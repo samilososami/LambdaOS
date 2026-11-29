@@ -46,6 +46,7 @@ final class BadBle implements BluetoothProfile.ServiceListener {
     private volatile boolean connected;
     private final Set<String> connectedDevices=Collections.synchronizedSet(new HashSet<>());
     private Thread runner;
+    private volatile boolean runStarted;
     private volatile int keyDelayMs=DEFAULT_KEY_DELAY_MS;
     private static final long STARTUP_SETTLE_MS=900;
 
@@ -101,7 +102,7 @@ final class BadBle implements BluetoothProfile.ServiceListener {
         if(hid==null||!registered){listener.onBadBleStatus("Activa el teclado HID primero.");return;}
         if(device==null){listener.onBadBleStatus("Elige un host emparejado.");return;}
         String error=validate(script);if(error!=null){listener.onBadBleStatus(error);return;}
-        target=device;pendingScript=script;stop=false;
+        target=device;pendingScript=script;stop=false;runStarted=false;
         int state=hid.getConnectionState(device);
         if(state==BluetoothProfile.STATE_CONNECTED){connected=true;connectedDevices.add(device.getAddress().toUpperCase(Locale.ROOT));startRunner();return;}
         if(!hid.connect(device)){listener.onBadBleStatus("No se pudo conectar. Empareja el host desde Bluetooth.");return;}
@@ -109,7 +110,8 @@ final class BadBle implements BluetoothProfile.ServiceListener {
     }
 
     private void startRunner(){
-        if(runner!=null&&runner.isAlive())return;
+        if(runStarted||(runner!=null&&runner.isAlive()))return;
+        runStarted=true;
         runner=new Thread(()->execute(pendingScript),"BadBLE");runner.start();
     }
     private volatile String pendingScript="";

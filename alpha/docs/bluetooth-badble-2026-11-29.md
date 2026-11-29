@@ -30,8 +30,8 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
 
 ## Estado y prueba
 
-- - `0.2.0-operator.84` (versionCode 104), APK sha256
-  `3efd2c0dd7506a4e06019823ddba0cfd42e06f9a617fff5e1efda209f5c15fc7`.
+- - `0.2.0-operator.86` (versionCode 106), APK sha256
+  `07c372a80b1d61426b5a5c22d9ff02a4301ad7d9885165a097ca9a3cbdf5407c`.
 - Verificado: la ficha abre, registra el perfil HID (`Teclado HID activo`), el PC descubre el S10
   como `LambdaOperator` y aparece el botón de visibilidad.
 - **Pendiente**: validar una inyección de teclas real en el host (el puente Core se probó con `WAIT`,
@@ -75,7 +75,12 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
 - El runner espera 900 ms tras conectar antes de enviar la primera tecla; evita perder los primeros
   reports mientras el host termina de montar el HID. Además, cada tecla se mantiene pulsada al menos
   12 ms aunque el intervalo configurado sea 5 ms, para que el host la muestree.
-- El CLI muestra `Escaneando hosts…` antes del `scan_all` de 4 s y solo después imprime el payload;
-  ya no parece congelado en la línea de “Payload”.
+- El CLI ya no escanea para un host emparejado: envía directamente con `--host`; `snapshot_id` es
+  opcional y solo se valida si se aporta.
 - Regresión corregida: se había perdido la validación de `bluetooth.badble` al añadir los comandos
   de conexión; `snapshot_id` volvía a rechazarse.
+
+## Doble ejecución
+
+- `lambda-cli` deduplica hosts por dirección antes de ejecutar y `BadBle` solo permite un runner por
+  conexión; ya no se repite el payload en el mismo host.
