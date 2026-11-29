@@ -13,20 +13,39 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
+try:
+    import curses
+except Exception:
+    curses = None
+try:
+    from prompt_toolkit import PromptSession
+    from prompt_toolkit.auto_suggest import AutoSuggest, Suggestion
+    from prompt_toolkit.completion import Completer, Completion
+    from prompt_toolkit.history import InMemoryHistory
+    from prompt_toolkit.key_binding import KeyBindings
+    PROMPT_TOOLKIT = True
+except Exception:
+    PROMPT_TOOLKIT = False
 
 URI = "content://org.lambdaproject.lambda.core"
 DEFAULT_DIR = "/sdcard/DuckyScript"
 DEFAULT_SCRIPT = "LambduckyScript.txt"
 STATE = Path.home() / ".config" / "lambda-cli" / "badble.json"
+CURRENT_SERIAL: str | None = None
+COMMAND_HISTORY: list[str] = []
+HOST_CACHE: list[str] = []
+FILE_CACHE: list[str] = []
 
 BANNER = r"""
-  _                    _         ____ _     ___
- | |    __ _ _ __ ___ | |__   / ___| |   |_ _|
- | |   / _` | '_ ` _ \| '_ \ | |   | |    | |
- | |__| (_| | | | | | | |_) || |___| |___ | |
- |_____\__,_|_| |_| |_|_.__/  \____|_____|___|
+        /\
+       /  \________        LambdaOS · lambda-cli
+      / /\        \       ─────────────────────
+     / /  \        \      ADB bridge to Lambda Core
+    / /    \        \
+   /_/      \________\
 """
 
 
@@ -130,7 +149,10 @@ def badble_hosts(serial: str | None) -> list[dict]:
     response = rpc(serial, "badble_status", {})
     if not response.get("ok"):
         die(response.get("detail") or response.get("error") or "badble_status falló")
-    return response.get("result", {}).get("devices", [])
+    devices = response.get("result", {}).get("devices", [])
+    global HOST_CACHE
+    HOST_CACHE = [d.get("name") or d.get("address") for d in devices if d.get("name") or d.get("address")]
+    return devices
 
 
 def ensure_defaults(serial: str | None):
@@ -328,6 +350,7 @@ def usage():
     print("  lambda-cli bluetooth.badble select s23u [fsociety]")
     print("  lambda-cli bluetooth.badble connect s23u [fsociety]")
     print("  lambda-cli bluetooth.badble disconnect")
+    print("  lambda-cli editor [host...]  (o bluetooth.badble --payload sin valor)")
     print("  lambda-cli bluetooth.badble --host s23u --payload 'STRING hola\\nENTER'")
     print("  lambda-cli bluetooth.badble --host s23u --payload LambduckyScript.txt")
     print("  lambda-cli bluetooth.badble --host s23u --payload /sdcard/DuckyScript/test.txt")
@@ -344,6 +367,9 @@ def dispatch(args: list[str], serial: str | None):
         return
     if args[0] == "discoverable":
         cmd_discoverable(serial)
+        return
+    if args[0] == "editor":
+        run_editor(serial, args[1:])
         return
     if args[0] == "select":
         cmd_select(serial, args[1:])
@@ -365,9 +391,11 @@ def dispatch(args: list[str], serial: str | None):
             index += 2
         elif arg == "--payload":
             if index + 1 >= len(args) or args[index + 1].startswith("--"):
-                die("el editor interactivo llega en la fase 2; usa --payload <texto|archivo>")
-            payload = args[index + 1]
-            index += 2
+                payload = None
+                index += 1
+            else:
+                payload = args[index + 1]
+                index += 2
         elif arg in ("--keys-interval", "--interval"):
             if index + 1 >= len(args):
                 die(f"{arg} necesita un valor")
@@ -381,15 +409,60 @@ def dispatch(args: list[str], serial: str | None):
         else:
             die(f"opción desconocida: {arg}")
     if payload is None:
-        die("falta --payload (el editor interactivo es fase 2)")
+        run_editor(serial, hosts)
+        return
     cmd_run(serial, {"hosts": hosts, "payload": payload, "interval": interval})
 
 
 COMMANDS = [
     "bluetooth.badble", "status", "discoverable", "select", "connect", "disconnect",
-    "clear", "help", "exit", "quit", "--host", "--payload", "--keys-interval",
+    "editor", "clear", "help", "exit", "quit", "--host", "--payload", "--keys-interval",
 ]
 HISTORY = Path.home() / ".config" / "lambda-cli" / "history"
+
+
+def list_ducky_files(serial: str | None) -> list[str]:
+    global FILE_CACHE
+    try:
+        output = shell(serial, f"ls -1 {shlex.quote(DEFAULT_DIR)} 2>/dev/null")
+        FILE_CACHE = [line.strip() for line in output.splitlines() if line.strip().lower().endswith(".txt")]
+    except SystemExit:
+        FILE_CACHE = []
+    return FILE_CACHE
+
+
+def payload_completion(current):
+    if current.startswith("/"):
+        directory = current.rsplit("/", 1)[0] or "/"
+        base = current.rsplit("/", 1)[1] if "/" in current else current
+        try:
+            lines = shell(CURRENT_SERIAL, f"ls -1 {shlex.quote(directory)} 2>/dev/null").splitlines()
+        except SystemExit:
+            return []
+        return [(directory.rstrip("/") + "/" + name) if directory != "/" else "/" + name
+                for name in (line.strip() for line in lines) if name.startswith(base)]
+    return list_ducky_files(CURRENT_SERIAL) or [DEFAULT_SCRIPT]
+
+
+def make_completer():
+    class LambdaCompleter(Completer):
+        def get_completions(self, document, complete_event):
+            text = document.text_before_cursor
+            words = text.split()
+            current = words[-1] if words and not text.endswith(" ") else ""
+            before = words[:-1] if current else words
+            if not before:
+                options = COMMANDS
+            elif before[-1] in ("--host", "select", "connect"):
+                options = HOST_CACHE
+            elif before[-1] == "--payload":
+                options = payload_completion(current)
+            else:
+                options = COMMANDS
+            for option in dict.fromkeys(options):
+                if option.startswith(current):
+                    yield Completion(option, start_position=-len(current))
+    return LambdaCompleter()
 
 
 def setup_readline():
@@ -398,8 +471,7 @@ def setup_readline():
         readline.set_history_length(500)
         readline.parse_and_bind("tab: complete")
         def complete(text, state):
-            line = readline.get_line_buffer()
-            words = line.split()
+            line = readline.get_line_buffer(); words = line.split()
             if words and words[0] in ("bluetooth.badble", "badble"):
                 options = COMMANDS[1:]
             else:
@@ -410,6 +482,56 @@ def setup_readline():
     except Exception:
         pass
 
+
+def load_history():
+    global COMMAND_HISTORY
+    try:
+        COMMAND_HISTORY = [line for line in HISTORY.read_text().splitlines() if line and not line.startswith("#") and not line.startswith("+")]
+    except Exception:
+        COMMAND_HISTORY = []
+    return list(COMMAND_HISTORY)
+
+
+def append_history(line):
+    try:
+        HISTORY.parent.mkdir(parents=True, exist_ok=True)
+        with HISTORY.open("a", encoding="utf-8") as handle:
+            handle.write(line.replace("\n", " ") + "\n")
+    except Exception:
+        pass
+
+
+class HistorySuggest(AutoSuggest):
+    def get_suggestion(self, buffer, document):
+        text = document.text
+        if not text:
+            return None
+        for entry in reversed(COMMAND_HISTORY):
+            if entry != text and entry.startswith(text):
+                return Suggestion(entry[len(text):])
+        return None
+
+
+def make_prompt_session():
+    load_history()
+    kb = KeyBindings()
+    @kb.add("right")
+    def accept_suggestion(event):
+        buffer = event.current_buffer
+        text = buffer.text
+        if text:
+            for entry in reversed(COMMAND_HISTORY):
+                if entry != text and entry.startswith(text):
+                    buffer.text = entry
+                    buffer.cursor_position = len(entry)
+                    return
+        suggestion = buffer.suggestion
+        if suggestion:
+            buffer.insert_text(suggestion.text)
+        else:
+            buffer.cursor_right()
+    return PromptSession(history=InMemoryHistory(list(COMMAND_HISTORY)), auto_suggest=HistorySuggest(),
+                         completer=make_completer(), complete_while_typing=False, key_bindings=kb)
 
 def save_history():
     try:
@@ -423,27 +545,434 @@ def clear_screen():
     print("\033[2J\033[H", end="", flush=True)
 
 
+EDITOR_BUFFER = Path.home() / ".config" / "lambda-cli" / "editor.txt"
+EDITOR_NAME = Path.home() / ".config" / "lambda-cli" / "editor.name"
+
+
+def _editor_load():
+    try:
+        text = EDITOR_BUFFER.read_text()
+    except Exception:
+        text = "STRING Welcome from LambdaOS\n"
+    try:
+        name = EDITOR_NAME.read_text().strip()
+    except Exception:
+        name = ""
+    lines = text.replace("\r", "").split("\n")
+    if lines and lines[-1] == "" and len(lines) > 1:
+        lines = lines[:-1]
+    return lines or [""], name
+
+
+def _editor_store(lines, name):
+    try:
+        EDITOR_BUFFER.parent.mkdir(parents=True, exist_ok=True)
+        EDITOR_BUFFER.write_text("\n".join(lines) + "\n")
+        if name:
+            EDITOR_NAME.write_text(name)
+        elif EDITOR_NAME.exists():
+            EDITOR_NAME.unlink()
+    except Exception:
+        pass
+
+
+def _safe_add(stdscr, y, x, text, width=None, attr=0):
+    h, w = stdscr.getmaxyx()
+    if y < 0 or y >= h or x < 0 or x >= w:
+        return
+    limit = max(0, min(width if width is not None else w - x, w - x))
+    if limit <= 0:
+        return
+    try:
+        stdscr.addnstr(y, x, str(text), limit, attr)
+    except Exception:
+        pass
+
+
+def _draw_editor(stdscr, lines, row, col, scroll, console, filename, status):
+    h, w = stdscr.getmaxyx()
+    stdscr.erase()
+    editor_w = max(24, int(w * 0.68))
+    console_w = max(12, w - editor_w - 1)
+    title = " LambdaOS · editor"
+    if filename:
+        title += " · " + filename
+    _safe_add(stdscr, 0, 0, title, editor_w, curses.A_BOLD)
+    rows = max(1, h - 3)
+    for i in range(rows):
+        index = scroll + i
+        if index >= len(lines):
+            break
+        _safe_add(stdscr, 1 + i, 0, lines[index].replace("\t", "  ")[:editor_w], editor_w)
+    for y in range(1, h - 1):
+        try:
+            stdscr.addch(y, editor_w, curses.ACS_VLINE)
+        except Exception:
+            pass
+    _safe_add(stdscr, 0, editor_w + 1, "consola", console_w, curses.A_BOLD)
+    visible = console[-rows:]
+    for i, line in enumerate(visible):
+        _safe_add(stdscr, 1 + i, editor_w + 1, line, console_w)
+    hint = " ^R ejecutar  ^S guardar  ^I importar  ^K borrar línea  ^Z/^Y undo/redo  ^X salir"
+    if status:
+        hint += "  |  " + status
+    _safe_add(stdscr, h - 1, 0, hint, w - 1, curses.A_REVERSE)
+    stdscr.move(max(1, min(h - 2, 1 + row - scroll)), min(editor_w - 1, col))
+    stdscr.refresh()
+
+
+def _editor_prompt(stdscr, prompt, default=""):
+    h, w = stdscr.getmaxyx()
+    text = default
+    curses.curs_set(1)
+    while True:
+        _safe_add(stdscr, h - 1, 0, " " * (w - 1))
+        _safe_add(stdscr, h - 1, 0, prompt + text, w - 2, curses.A_REVERSE)
+        stdscr.move(h - 1, min(w - 2, len(prompt) + len(text)))
+        stdscr.refresh()
+        try:
+            key = stdscr.get_wch()
+        except KeyboardInterrupt:
+            return None
+        if key in ("\n", "\r", curses.KEY_ENTER):
+            return text
+        if key == "\x1b":
+            return None
+        if key in ("\x7f", "\b", curses.KEY_BACKSPACE):
+            text = text[:-1]
+        elif isinstance(key, str) and len(key) == 1 and key.isprintable():
+            text += key
+
+
+def _remote_list(serial, query):
+    if not query.startswith("/"):
+        names = list_ducky_files(serial)
+        return [name for name in names if query.lower() in name.lower()]
+    directory = query if query.endswith("/") else query.rsplit("/", 1)[0] or "/"
+    base = "" if query.endswith("/") else query.rsplit("/", 1)[1]
+    try:
+        output = shell(serial, f"ls -1 {shlex.quote(directory)} 2>/dev/null")
+    except SystemExit:
+        return []
+    paths = []
+    for line in output.splitlines():
+        name = line.strip()
+        if not name:
+            continue
+        path = (directory.rstrip("/") + "/" + name) if directory != "/" else "/" + name
+        if name.lower().startswith(base.lower()):
+            paths.append(path)
+    return paths
+
+
+def _browse_files(stdscr, serial):
+    query = ""
+    files = _remote_list(serial, "")
+    selected = 0
+    while True:
+        h, w = stdscr.getmaxyx()
+        stdscr.erase()
+        _safe_add(stdscr, 0, 0, " Importar / editar archivo · escribe para filtrar · /ruta para otra carpeta", w - 1, curses.A_BOLD)
+        _safe_add(stdscr, 1, 0, "> " + query, w - 1)
+        for i, name in enumerate(files[:max(1, h - 5)]):
+            attr = curses.A_REVERSE if i == selected else 0
+            _safe_add(stdscr, 3 + i, 0, ("  " if i != selected else "> ") + name, w - 1, attr)
+        _safe_add(stdscr, h - 1, 0, " Enter importar · Ctrl-E editar archivo · Esc cancelar", w - 1, curses.A_REVERSE)
+        stdscr.refresh()
+        try:
+            key = stdscr.get_wch()
+        except KeyboardInterrupt:
+            return None
+        if key == "\x1b":
+            return None
+        if key in ("\n", "\r", curses.KEY_ENTER):
+            return (files[selected], False) if files else None
+        if key == "\x05":
+            return (files[selected], True) if files else None
+        if key == curses.KEY_UP:
+            selected = max(0, selected - 1)
+        elif key == curses.KEY_DOWN:
+            selected = min(max(0, len(files) - 1), selected + 1)
+        elif key in ("\x7f", "\b", curses.KEY_BACKSPACE):
+            query = query[:-1]
+            files = _remote_list(serial, query)
+            selected = 0
+        elif isinstance(key, str) and len(key) == 1 and key.isprintable():
+            query += key
+            files = _remote_list(serial, query)
+            selected = 0
+
+
+def _editor_read(serial, path):
+    try:
+        output = shell(serial, f"cat {shlex.quote(path)}")
+    except SystemExit as error:
+        return None, str(error)
+    if not output.strip():
+        return None, "archivo vacío o ilegible"
+    return output.replace("\r", "").rstrip("\n").split("\n"), ""
+
+
+def _editor_run(serial, lines, console, host_names):
+    payload = "\n".join(lines)
+    if not payload.strip():
+        console.append("Payload vacío.")
+        return
+    try:
+        devices = badble_hosts(serial)
+        targets = resolve_hosts(devices, host_names) if host_names else [d for d in devices if d.get("address") in state().get("selected", [])]
+        if not targets:
+            console.append("No hay host seleccionado; usa select <host> fuera del editor.")
+            return
+        for host in targets:
+            console.append("Ejecutando en " + (host.get("name") or host.get("address")) + "…")
+            response = rpc(serial, "submit", {
+                "tool": "bluetooth.badble",
+                "args": {"address": host["address"], "payload": payload, "delay_ms": 5,
+                         "name": "LambdaBLE", "authorized": True},
+                "request_id": f"lambda-editor-{int(time.time() * 1000)}",
+            })
+            if not response.get("ok"):
+                console.append("Error: " + str(response.get("detail") or response.get("error")))
+                continue
+            job_id = response["job"]["id"]
+            for _ in range(600):
+                result = rpc(serial, "get", {"id": job_id})
+                job = result.get("job", {})
+                progress = job.get("progress") or {}
+                status = progress.get("status") or progress.get("profile")
+                if status and (not console or console[-1] != status):
+                    console.append(status)
+                if job.get("state") not in ("queued", "running"):
+                    console.append("Resultado: " + str(job.get("state")) + (" " + job.get("error", "") if job.get("error") else ""))
+                    break
+                time.sleep(0.25)
+    except SystemExit as error:
+        console.append("Error: " + str(error))
+
+
+def _editor_save(stdscr, serial, lines, current):
+    name = _editor_prompt(stdscr, "Guardar como: ", current or DEFAULT_SCRIPT)
+    if name is None or not name.strip():
+        return current, "guardado cancelado"
+    name = name.strip()
+    if "\n" in name or "\r" in name:
+        return current, "nombre inválido"
+    if not name.lower().endswith(".txt"):
+        name += ".txt"
+    if "/" in name and not name.startswith("/"):
+        return current, "usa un nombre simple o una ruta absoluta"
+    path = name if name.startswith("/") else f"{DEFAULT_DIR}/{name}"
+    try:
+        ensure_defaults(serial)
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as handle:
+            handle.write("\n".join(lines) + "\n")
+            local = handle.name
+        adb(serial, "push", local, path)
+        os.unlink(local)
+        return name, "guardado " + path
+    except Exception as error:
+        return current, "error al guardar: " + str(error)
+
+
+def _editor_loop(stdscr, serial, host_names, lines, filename):
+    curses.curs_set(1)
+    stdscr.keypad(True)
+    row = 0
+    col = 0
+    scroll = 0
+    console = []
+    status = ""
+    undo = []
+    redo = []
+
+    def remember():
+        undo.append(list(lines))
+        if len(undo) > 100:
+            undo.pop(0)
+        redo.clear()
+
+    while True:
+        h, w = stdscr.getmaxyx()
+        page = max(1, h - 3)
+        row = max(0, min(row, len(lines) - 1))
+        col = max(0, min(col, len(lines[row])))
+        if row < scroll:
+            scroll = row
+        elif row >= scroll + page:
+            scroll = row - page + 1
+        _draw_editor(stdscr, lines, row, col, scroll, console, filename, status)
+        try:
+            key = stdscr.get_wch()
+        except KeyboardInterrupt:
+            key = "\x18"
+        if key in ("\x18", "\x11"):
+            _editor_store(lines, filename)
+            return lines, filename
+        if key == "\x12":
+            _editor_run(serial, lines, console, host_names)
+            status = "consola actualizada"
+            continue
+        if key == "\x13":
+            filename, status = _editor_save(stdscr, serial, lines, filename)
+            _editor_store(lines, filename)
+            continue
+        if key in ("\t", "\x09"):
+            picked = _browse_files(stdscr, serial)
+            if picked:
+                path, edit = picked
+                imported, error = _editor_read(serial, path)
+                if imported is not None:
+                    lines = imported
+                    filename = path if edit else ""
+                    row = col = scroll = 0
+                    status = ("editando " if edit else "importado ") + path
+                    _editor_store(lines, filename)
+                else:
+                    status = error
+            continue
+        if key == "\x0b":
+            remember()
+            if len(lines) == 1:
+                lines[0] = ""
+            else:
+                lines.pop(row)
+                if row >= len(lines):
+                    row = len(lines) - 1
+                col = 0
+            continue
+        if key == "\x1a":
+            if undo:
+                redo.append(list(lines))
+                lines = undo.pop()
+                row = min(row, len(lines) - 1)
+                col = 0
+            continue
+        if key == "\x19":
+            if redo:
+                undo.append(list(lines))
+                lines = redo.pop()
+                row = min(row, len(lines) - 1)
+                col = 0
+            continue
+        if key == "\x01":
+            col = 0
+            continue
+        if key == "\x05":
+            col = len(lines[row])
+            continue
+        if key == curses.KEY_UP:
+            row = max(0, row - 1)
+            col = min(col, len(lines[row]))
+            continue
+        if key == curses.KEY_DOWN:
+            row = min(len(lines) - 1, row + 1)
+            col = min(col, len(lines[row]))
+            continue
+        if key == curses.KEY_LEFT:
+            if col > 0:
+                col -= 1
+            elif row > 0:
+                row -= 1
+                col = len(lines[row])
+            continue
+        if key == curses.KEY_RIGHT:
+            if col < len(lines[row]):
+                col += 1
+            elif row < len(lines) - 1:
+                row += 1
+                col = 0
+            continue
+        if key in (curses.KEY_HOME,):
+            col = 0
+            continue
+        if key in (curses.KEY_END,):
+            col = len(lines[row])
+            continue
+        if key in (curses.KEY_BACKSPACE, "\x7f", "\b"):
+            remember()
+            if col > 0:
+                lines[row] = lines[row][:col - 1] + lines[row][col:]
+                col -= 1
+            elif row > 0:
+                prev = len(lines[row - 1])
+                lines[row - 1] += lines[row]
+                lines.pop(row)
+                row -= 1
+                col = prev
+            continue
+        if key == curses.KEY_DC:
+            remember()
+            if col < len(lines[row]):
+                lines[row] = lines[row][:col] + lines[row][col + 1:]
+            elif row < len(lines) - 1:
+                lines[row] += lines[row + 1]
+                lines.pop(row + 1)
+            continue
+        if key in ("\n", "\r"):
+            remember()
+            rest = lines[row][col:]
+            lines[row] = lines[row][:col]
+            lines.insert(row + 1, rest)
+            row += 1
+            col = 0
+            continue
+        if isinstance(key, str) and len(key) == 1 and key.isprintable():
+            remember()
+            lines[row] = lines[row][:col] + key + lines[row][col:]
+            col += 1
+    return lines, filename
+
+
+def run_editor(serial, host_names):
+    if curses is None or not sys.stdin.isatty() or not sys.stdout.isatty():
+        print("El editor necesita una terminal interactiva.")
+        return
+    lines, filename = _editor_load()
+    try:
+        curses.wrapper(_editor_loop, serial, host_names, lines, filename)
+    except Exception as error:
+        print("editor: " + str(error))
+
+
+
 def repl(serial: str | None):
+    global CURRENT_SERIAL
     print(BANNER)
-    setup_readline()
     serial = serial or detect_serial(True)
+    CURRENT_SERIAL = serial
     print(f"ADB: {serial or 'sin dispositivo'}")
-    print("Comandos: status · discoverable · select <host...> · --host <host> --payload <texto|archivo>")
-    print("Escribe help, exit o Ctrl-D para salir.\n")
+    print("Comandos: status · discoverable · select <host...> · editor · help · clear · exit")
+    print("Tab autocompleta; ↑/↓ historial; → acepta sugerencia; Ctrl+A inicio; Ctrl+K borra línea.\n")
+    use_pt = PROMPT_TOOLKIT and sys.stdin.isatty() and sys.stdout.isatty()
+    if use_pt:
+        try: HISTORY.parent.mkdir(parents=True, exist_ok=True)
+        except Exception: pass
+        session = make_prompt_session()
+    else:
+        setup_readline(); session = None
     while True:
         try:
-            line = input("lambda-cli> ").strip()
+            line = (session.prompt("lambda-cli> ") if session else input("lambda-cli> ")).strip()
+            if session and line:
+                COMMAND_HISTORY.append(line)
+                try: session.history.append_string(line)
+                except Exception: pass
+                append_history(line)
         except (EOFError, KeyboardInterrupt):
             print()
-            save_history()
+            if not use_pt: save_history()
             return
         if not line:
             continue
         if line in ("exit", "quit"):
-            save_history()
+            if not use_pt: save_history()
             return
         if line == "clear":
             clear_screen()
+            continue
+        if line == "editor":
+            run_editor(serial, [])
             continue
         if line in ("help", "?"):
             usage()
@@ -458,6 +987,7 @@ def repl(serial: str | None):
             current = serial if serial and serial in adb_devices() else (detect_serial(True) or serial)
             if current != serial:
                 serial = current
+                CURRENT_SERIAL = serial
                 print(f"ADB: {serial or 'sin dispositivo'}")
             dispatch(args, serial)
         except SystemExit:

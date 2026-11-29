@@ -965,3 +965,24 @@ calentó el S10 hasta ~76 °C con carga alta):
 - **UI**: cuarto tab o dentro de «Radio/Herramientas»; mando en pantalla grande, botones táctiles, búsqueda y “aprender botón” guiado. Mantener la identidad near-black/off-white.
 - **Límites**: el S10 no tiene IR interno; el USB requiere OTG y un adaptador compatible; no se implementará jamming ni emisión masiva sobre dispositivos ajenos. La captura de códigos es local y no se publica.
 - **Estado**: idea, sin diseñar ni implementar. Encaja con el futuro soporte multi-dispositivo y con el catálogo de adaptadores USB.
+
+## 2026-11-29 — Quitar la UI de emparejamiento y rehacer la ROM (idea)
+
+- Eliminar la interfaz de emparejamiento Bluetooth actual de Operator y replantear el flujo desde
+  cero en una futura reconstrucción de la ROM. No se decide todavía el sustituto: puede ser un
+  asistente propio, pairing por QR/token o integración con el stack del sistema. Requiere revisar
+  permisos, compatibilidad con hosts y la UX antes de tocar código.
+- **Estado**: idea de rediseño; no borrar nada todavía. La ficha BadBLE necesita un reemplazo antes
+  de quitar la UI de emparejamiento.
+
+## 2026-11-29 — Validación ADB propia en la ROM (idea)
+
+- Modificar el funcionamiento de ADB en LambdaOS para que la autorización no sea el diálogo genérico
+  de “¿Permitir depuración USB?” sino una **pantalla propia de confirmación** que muestre exactamente
+  qué extremo pide qué: por ejemplo `Fsociety quiere utilizar lambda-cli en este dispositivo`.
+- Debe incluir identidad del host, huella de su clave, comandos/acciones solicitadas, duración y
+  allowlist; permitir denegar, permitir una vez o confiar. Nunca aceptar una clave ADB a ciegas.
+- **Implementación**: requiere cambios de ROM/system (adbd, Settings/SystemUI o un servicio
+  privilegiado que intercepte la solicitud); no es una app normal. Hay que mantener authenticated
+  ADB, SELinux enforcing y las claves existentes, y definir el protocolo antes de modificar `adbd`.
+- **Estado**: idea, sin diseñar ni implementar. Se hará junto con la reconstrucción de la ROM.

@@ -50,3 +50,14 @@ diálogo** con la app actual. Para automatizarlo habría que instalar Lambda com
   arranque de Python/ADB.
 - `--host` ya no hace `scan_all`: usa el host emparejado directamente. `snapshot_id` es opcional.
 - `lambda-cli` deduplica hosts y el motor HID bloquea runners dobles.
+
+## Editor de payloads (fase 2 inicial)
+
+- `lambda-cli editor [host...]` o `bluetooth.badble --payload` sin valor abre el editor a pantalla
+  completa. El buffer compartido se guarda en `~/.config/lambda-cli/editor.txt`.
+- `^R` ejecuta contra el host seleccionado/indicado; la consola ocupa el panel derecho (~30 %).
+- `^S` guarda con diálogo de nombre en `/sdcard/DuckyScript`; `^I`/Tab abre el navegador de archivos,
+  con filtro y rutas que empiezan por `/`; `^K` borra la línea; `^Z`/`^Y` undo/redo; `^X` sale.
+- `Ctrl-E` en el navegador abre un archivo para editarlo; `Enter` lo importa como buffer nuevo.
+- El editor es una primera versión curses: portapapeles del terminal (`Ctrl+Shift+C/V`) y
+  `Ctrl+Enter` no se pueden distinguir de forma fiable; se usa `Ctrl-E` para editar.
