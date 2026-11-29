@@ -2,6 +2,8 @@
 
 Public site: https://lambdaos.samilososami.com
 
+Lambda CLI web terminal: https://lambdaos.samilososami.com/cli
+
 Bilingual (EN/ES) product website for LambdaOS, built by Vercel from this `site/` folder. Vanilla HTML/CSS/JavaScript, built with Vite. Real system captures and original branding are reused from the LambdaOS repository; the hero and folded-paper visual are generated editorial artwork.
 
 ## Run locally
