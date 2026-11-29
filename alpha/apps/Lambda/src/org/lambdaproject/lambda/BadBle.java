@@ -47,6 +47,7 @@ final class BadBle implements BluetoothProfile.ServiceListener {
     private final Set<String> connectedDevices=Collections.synchronizedSet(new HashSet<>());
     private Thread runner;
     private volatile int keyDelayMs=DEFAULT_KEY_DELAY_MS;
+    private static final long STARTUP_SETTLE_MS=900;
 
     BadBle(Context context,Listener listener){
         this.context=context;this.listener=listener;
@@ -134,6 +135,7 @@ final class BadBle implements BluetoothProfile.ServiceListener {
     private void execute(String script){
         long started=SystemClock.elapsedRealtime();int sent=0;String outcome="completed";
         try{
+            sleep(STARTUP_SETTLE_MS);
             String[] lines=script.replace("\r","").split("\n",-1);int defaultDelay=0;
             for(String raw:lines){
                 if(stop)throw new InterruptedException("stopped");

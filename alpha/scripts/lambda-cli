@@ -189,7 +189,7 @@ def cmd_select(serial: str | None, names: list[str]):
 
 
 def scan_snapshot(serial: str | None) -> str:
-    scan = rpc(serial, "submit", {"tool": "bluetooth.scan_all", "args": {"seconds": 6},
+    scan = rpc(serial, "submit", {"tool": "bluetooth.scan_all", "args": {"seconds": 4},
                                   "request_id": f"lambda-cli-scan-{int(time.time() * 1000)}"})
     if not scan.get("ok"):
         die(scan.get("detail") or scan.get("error") or "scan_all falló")
@@ -296,8 +296,9 @@ def cmd_run(serial: str | None, options: dict):
     if not payload.strip():
         die("el payload está vacío")
     interval = options["interval"]
-    print(f"Payload: {len(payload)} caracteres · intervalo {interval} ms · {len(hosts)} host(s)")
+    print("Escaneando hosts…")
     snapshot = scan_snapshot(serial)
+    print(f"Payload: {len(payload)} caracteres · intervalo {interval} ms · {len(hosts)} host(s)")
     for host in hosts:
         name = host.get("name") or host.get("address")
         print(f"Ejecutando en {name}...")

@@ -30,8 +30,8 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
 
 ## Estado y prueba
 
-- `0.2.0-operator.81` (versionCode 101), APK sha256
-  `46e77f8aaa3f5c186e7c6d4e0d82aabea076a3e430c7ba28101b6878ac49fdd1`.
+- - `0.2.0-operator.83` (versionCode 103), APK sha256
+  `f4a8b78f842541a2a3f4ca15d2c5bbc57050cfa1e6f41734d4fde6f84c73d959`.
 - Verificado: la ficha abre, registra el perfil HID (`Teclado HID activo`), el PC descubre el S10
   como `LambdaOperator` y aparece el botón de visibilidad.
 - **Pendiente**: validar una inyección de teclas real en el host (el puente Core se probó con `WAIT`,
@@ -69,3 +69,12 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
 - The custom `BADBLE_DISCONNECT_UI` action uses a separate **non-exported** receiver; the exported
   receiver remains only for system Bluetooth broadcasts. An external app can no longer inject the
   disconnect action.
+
+## Ajuste de fiabilidad
+
+- El runner espera 900 ms tras conectar antes de enviar la primera tecla; evita perder los primeros
+  reports mientras el host termina de montar el HID.
+- El CLI muestra `Escaneando hosts…` antes del `scan_all` de 4 s y solo después imprime el payload;
+  ya no parece congelado en la línea de “Payload”.
+- Regresión corregida: se había perdido la validación de `bluetooth.badble` al añadir los comandos
+  de conexión; `snapshot_id` volvía a rechazarse.
