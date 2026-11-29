@@ -20,16 +20,6 @@ try:
     import curses
 except Exception:
     curses = None
-try:
-    from prompt_toolkit import PromptSession
-    from prompt_toolkit.auto_suggest import AutoSuggest, Suggestion
-    from prompt_toolkit.completion import Completer, Completion
-    from prompt_toolkit.history import InMemoryHistory
-    from prompt_toolkit.key_binding import KeyBindings
-    PROMPT_TOOLKIT = True
-except Exception:
-    PROMPT_TOOLKIT = False
-
 URI = "content://org.lambdaproject.lambda.core"
 DEFAULT_DIR = "/sdcard/DuckyScript"
 DEFAULT_SCRIPT = "LambduckyScript.txt"
@@ -445,6 +435,7 @@ def payload_completion(current):
 
 
 def make_completer():
+    from prompt_toolkit.completion import Completer, Completion
     class LambdaCompleter(Completer):
         def get_completions(self, document, complete_event):
             text = document.text_before_cursor
@@ -501,18 +492,23 @@ def append_history(line):
         pass
 
 
-class HistorySuggest(AutoSuggest):
-    def get_suggestion(self, buffer, document):
-        text = document.text
-        if not text:
-            return None
-        for entry in reversed(COMMAND_HISTORY):
-            if entry != text and entry.startswith(text):
-                return Suggestion(entry[len(text):])
-        return None
-
 
 def make_prompt_session():
+    from prompt_toolkit import PromptSession
+    from prompt_toolkit.auto_suggest import AutoSuggest, Suggestion
+    from prompt_toolkit.history import InMemoryHistory
+    from prompt_toolkit.key_binding import KeyBindings
+
+    class HistorySuggest(AutoSuggest):
+        def get_suggestion(self, buffer, document):
+            text = document.text
+            if not text:
+                return None
+            for entry in reversed(COMMAND_HISTORY):
+                if entry != text and entry.startswith(text):
+                    return Suggestion(entry[len(text):])
+            return None
+
     load_history()
     kb = KeyBindings()
     @kb.add("right")
@@ -944,11 +940,14 @@ def repl(serial: str | None):
     print(f"ADB: {serial or 'sin dispositivo'}")
     print("Comandos: status · discoverable · select <host...> · editor · help · clear · exit")
     print("Tab autocompleta; ↑/↓ historial; → acepta sugerencia; Ctrl+A inicio; Ctrl+K borra línea.\n")
-    use_pt = PROMPT_TOOLKIT and sys.stdin.isatty() and sys.stdout.isatty()
+    use_pt = sys.stdin.isatty() and sys.stdout.isatty()
     if use_pt:
-        try: HISTORY.parent.mkdir(parents=True, exist_ok=True)
-        except Exception: pass
-        session = make_prompt_session()
+        try:
+            HISTORY.parent.mkdir(parents=True, exist_ok=True)
+            session = make_prompt_session()
+        except Exception:
+            use_pt = False
+            setup_readline(); session = None
     else:
         setup_readline(); session = None
     while True:

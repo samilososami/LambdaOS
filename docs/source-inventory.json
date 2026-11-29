@@ -4714,8 +4714,8 @@
     },
     {
       "path": "alpha/scripts/lambda-cli",
-      "bytes": 36456,
-      "sha256": "15d9a6cc87a1f671537e7fd9223e29995d7b7adaa5dd5ba4ae22d52675ed6d3a"
+      "bytes": 36480,
+      "sha256": "a125d88cc4c577d51f9dc7c34358941ada0933b1629a35e40213d6fa6e23e331"
     },
     {
       "path": "alpha/scripts/make_clean_install_ota.sh",
