@@ -33,6 +33,10 @@ final class BadBleUi implements BadBle.Listener {
     private final BadBle engine;
     private final BroadcastReceiver hostReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
+            if(BadBleSession.DISCONNECT_ACTION.equals(intent.getAction())){
+                engine.disconnectHost(target);BadBleSession.stop();BadBleState.clear(a,"ui");uiOwned=false;target=null;
+                if(showing)a.runOnUiThread(a::render);return;
+            }
             if(showing)a.runOnUiThread(()->{if(showing)a.render();});
         }
     };
@@ -58,6 +62,7 @@ final class BadBleUi implements BadBle.Listener {
         filter.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
         filter.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
         filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
+        filter.addAction(BadBleSession.DISCONNECT_ACTION);
         try{a.registerReceiver(hostReceiver,filter,Context.RECEIVER_EXPORTED);receiverRegistered=true;}catch(Exception ignored){}
     }
 
@@ -96,7 +101,7 @@ final class BadBleUi implements BadBle.Listener {
                 boolean online=engine.isConnected(d)||BadBleSession.isConnected(d.getAddress())||d.getAddress().equalsIgnoreCase(BadBleState.address(a));
                 String label=(target!=null&&target.getAddress().equals(d.getAddress())?"✓ ":"")+name+" · "+(online?"conectado":"emparejado");
                 a.button(label,()->{target=d;if(online){a.render();}else{uiOwned=true;engine.connectHost(d);a.render();}});
-                if(online)a.button(a.tr("Desconectar · ","Disconnect · ")+name,()->{engine.disconnectHost(d);BadBleSession.stop();BadBleState.clear(a,"ui");uiOwned=false;target=null;a.render();});
+                if(online)a.button(a.tr("Desconectar · ","Disconnect · ")+name,()->{engine.disconnectHost(d);a.startService(new Intent(a,CoreService.class).setAction("badble_disconnect"));BadBleState.clear(a,"ui");uiOwned=false;target=null;a.render();});
             }
         }
         if(target!=null){

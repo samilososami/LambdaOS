@@ -30,8 +30,8 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
 
 ## Estado y prueba
 
-- `0.2.0-operator.79` (versionCode 99), APK sha256
-  `2aeb01c5eeac679bdcdce530453bb564136e4e84ba316dcd0c8225deb8d6cbaa`.
+- `0.2.0-operator.80` (versionCode 100), APK sha256
+  `eb3d6d570d7ad025d3cb9995df146b61c04e1e77fd553195f40a0424da61e103`.
 - Verificado: la ficha abre, registra el perfil HID (`Teclado HID activo`), el PC descubre el S10
   como `LambdaOperator` y aparece el botón de visibilidad.
 - **Pendiente**: validar una inyección de teclas real en el host (el puente Core se probó con `WAIT`,
@@ -61,4 +61,5 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
 - El estado de conexión se comparte entre los procesos `:core` y principal mediante un marcador
   pequeño en `filesDir`; así CLI y UI ven el mismo host conectado.
 - Probado: conexión S10 → S23U desde la UI y desde `lambda-cli connect s23u`, estado `[connected]`
-  en `lambda-cli status`, y desconexión desde UI/CLI.
+  en `lambda-cli status`, y desconexión cruzada: CLI desconecta la UI por broadcast y la UI pide a
+  CoreService que cierre la sesión.

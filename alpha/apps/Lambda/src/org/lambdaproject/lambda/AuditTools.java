@@ -132,6 +132,7 @@ final class AuditTools {
     }
     private JSONObject badbleDisconnect()throws Exception{
         BadBleSession.stop();
+        c.sendBroadcast(new Intent(BadBleSession.DISCONNECT_ACTION).setPackage(c.getPackageName()));
         return new JSONObject().put("session",false).put("summary","BadBLE session stopped.");
     }
     private JSONObject badbleStatus()throws Exception {

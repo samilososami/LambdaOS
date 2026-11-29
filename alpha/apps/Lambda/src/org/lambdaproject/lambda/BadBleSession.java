@@ -17,6 +17,7 @@ final class BadBleSession {
     private static BluetoothDevice target;
     private static Context appContext;
     private static final int NOTIFICATION_ID=42;
+    static final String DISCONNECT_ACTION="org.lambdaproject.lambda.BADBLE_DISCONNECT_UI";
 
     private BadBleSession(){}
 

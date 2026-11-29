@@ -9,8 +9,8 @@
     },
     {
       "path": "alpha/apps/Lambda/AndroidManifest.xml",
-      "bytes": 4958,
-      "sha256": "4a45a1ef60c5d26644a8756977827e1f2f16f58356dd720911c29ad6098f33e2"
+      "bytes": 4959,
+      "sha256": "bd300c1c8e8e16aa46f45c463a81e69b2c49de20dc1b0db9e9d998443ef6ebad"
     },
     {
       "path": "alpha/apps/Lambda/HANDSHAKE-DESIGN.md",
@@ -209,8 +209,8 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/AuditTools.java",
-      "bytes": 50275,
-      "sha256": "a540706b54c3c0f5d22760a089b452289797bf9facf52c0db353251d59401e80"
+      "bytes": 50376,
+      "sha256": "2d232e27b263fcb3430fbc3264fa01f0d5388190fdb55299c1155aef8e9e0406"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/BadBle.java",
@@ -224,8 +224,8 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/BadBleSession.java",
-      "bytes": 4058,
-      "sha256": "f204b05fd00a5d5761a2d167b25906159f8341c9f0d98fe3fbf1d50084b4bded"
+      "bytes": 4149,
+      "sha256": "558b661f3eba0368ed61895218deae798fa55a177d8dafa3a17c47243f7b188f"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/BadBleState.java",
@@ -234,8 +234,8 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/BadBleUi.java",
-      "bytes": 14096,
-      "sha256": "1f215f844fca93afe1c084735d56024bd09703838f253ef26d087257815e1a3e"
+      "bytes": 14485,
+      "sha256": "ad9133aebf6c28487f588382f0d309a60b85e1f77976892a275b7e2ddefb5a16"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/BenchmarkUi.java",
@@ -275,7 +275,7 @@
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreEngine.java",
       "bytes": 67783,
-      "sha256": "5d53c3018af986e624a018f35208166f5d4e2cfc898bc42964ddd7d4c30a268a"
+      "sha256": "7fa2e48152e0ec73ba3d6e45a7b0b8e341dcc7458235afc6ce605e62c11130d9"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreProvider.java",
@@ -1629,8 +1629,8 @@
     },
     {
       "path": "alpha/docs/bluetooth-badble-2026-11-29.md",
-      "bytes": 3982,
-      "sha256": "578292760c7444b144d5b0899e868ab559c6e99bede9c15383d219986eb77bfe"
+      "bytes": 4065,
+      "sha256": "232b55d153c8b1019db9dcb5f60113d958afe3531306aa032127bbd6b43d7e37"
     },
     {
       "path": "alpha/docs/bluetooth-bluez-sdp-2026-11-29.md",
