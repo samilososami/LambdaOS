@@ -23,7 +23,7 @@ final class UsbIrTransport {
     private static final int CHUNK = 0x38;
     private static final int REPORT = 61;
     private static int sequence = 0;
-    private static int commandId = 0;
+    private static int reportSequence = 0;
     private static UsbDeviceConnection sessionConnection;
     private static UsbDevice sessionDevice;
     private static Endpoints sessionEndpoints;
@@ -57,10 +57,10 @@ final class UsbIrTransport {
                 sessionDevice = device;
             }
             // Vendor flow: poll (may repeat), then send-header. The send-header must ACK.
-            writeControl(sessionConnection, sessionEndpoints, (byte)0x01, 'L');
-            writeControl(sessionConnection, sessionEndpoints, (byte)0x02, 'S');
+            writeControl(sessionConnection, sessionEndpoints, 'L');
+            writeControl(sessionConnection, sessionEndpoints, 'S');
             byte[] payload = irPayload(pattern, frequencyIndex(frequency));
-            int id = nextCommandId();
+            int id = nextReportSequence();
             int frames = (payload.length + CHUNK - 1) / CHUNK;
             for (int i = 0; i < frames; i++) {
                 int offset = i * CHUNK;
@@ -90,15 +90,16 @@ final class UsbIrTransport {
         return sequence;
     }
 
-    private static int nextCommandId() {
-        commandId = commandId + 1;
-        if (commandId >= 0x10) commandId = 1;
-        return commandId;
+    private static int nextReportSequence() {
+        reportSequence = reportSequence + 1;
+        if (reportSequence >= 0x10) reportSequence = 1;
+        return reportSequence;
     }
 
-    private static void writeControl(UsbDeviceConnection connection, Endpoints endpoints, byte headerId, char letter) {
+    private static void writeControl(UsbDeviceConnection connection, Endpoints endpoints, char letter) {
         int seq = nextSequence();
-        byte[] frame = new byte[] {0x02,0x09,headerId,0x01,0x01,'S','T',(byte)seq,(byte)letter,'E','N'};
+        int report = nextReportSequence();
+        byte[] frame = new byte[] {0x02,0x09,(byte)report,0x01,0x01,'S','T',(byte)seq,(byte)letter,'E','N'};
         if (!writeReport(connection, endpoints.out, frame)) throw new IllegalStateException("control write failed");
     }
 
