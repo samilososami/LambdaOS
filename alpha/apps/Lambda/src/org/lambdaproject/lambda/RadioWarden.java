@@ -20,6 +20,9 @@ import java.util.regex.*;
 public final class RadioWarden {
     private static final String BASE="/data/local/tmp/lambda-operator-radio";
     private static final String NEX=BASE+"/nexutil",LIB=BASE+"/libnexmon.so";
+    private static final String STA_DIR="/data/local/tmp/lambda-sta",STA_CONF=STA_DIR+"/wpa_supplicant.conf";
+    private static final String STA_BIN="/data/local/tmp/lambda-wps/usr/bin",STA_LIB="/data/local/tmp/lambda-wps/usr/lib";
+    private static final String LEX_ROOT="/data/local/lex/rootfs",ENHANCER_TABLE="9002";
     private final String identity=UUID.randomUUID().toString();
     private Object provider,activityManager;
     private java.lang.reflect.Method providerCall;
@@ -30,6 +33,16 @@ public final class RadioWarden {
     private long lease;
     private java.lang.Process capture;
     private DeauthBurst burst;
+    // Wi-Fi enhancer session: external STA uplink + internal ap0 downlink.
+    // Kept in fields because restore() must also clean a crashed session.
+    private boolean enhancer;
+    private String staIface,staIfindex,staType="managed",staDir=STA_DIR,upstreamSsid="",upstreamIp="",upstreamGw="",upstreamDns="",apSsid="",apSecurity="open",apBssid="";
+    private int apChannel,upstreamSignal;
+    private boolean staUp,internetVerified;
+    private long supplicantPid,internetChecked;
+    private String internetMethod="none";
+    private JSONArray chrootMounts=new JSONArray();
+    private java.lang.Process supplicant;
     private final LinkedHashMap<String,JSONObject> networks=new LinkedHashMap<>();
     private final HashMap<String,Integer> observationChannels=new HashMap<>();
     private java.nio.channels.FileLock processLock;
@@ -61,7 +74,21 @@ public final class RadioWarden {
         Runtime.getRuntime().addShutdownHook(new Thread(()->{closing=true;try{restore();}catch(Exception ignored){}try{CoolingJob.recover();}catch(Exception ignored){}}));
         // Recover an interrupted internal monitor session before accepting work.
         File journal=new File(BASE,"restore.json");
-        if(journal.exists()){JSONObject old=new JSONObject(read(journal.getPath()));iface=old.getString("iface");ifindex=old.getString("ifindex");kind=old.getString("kind");originalType=old.optString("type","managed");originalWifi=old.optBoolean("wifi");originalUp=old.optBoolean("up");monitor=old.optBoolean("monitor",true);apIface=old.optString("ap",null);originalMac=old.optString("mac",null);changed=true;restore();}
+        if(journal.exists()){
+            JSONObject old=new JSONObject(read(journal.getPath()));
+            iface=old.getString("iface");ifindex=old.getString("ifindex");kind=old.getString("kind");
+            originalType=old.optString("type","managed");originalWifi=old.optBoolean("wifi");originalUp=old.optBoolean("up");monitor=old.optBoolean("monitor",true);apIface=old.optString("ap",null);originalMac=old.optString("mac",null);
+            enhancer=old.optBoolean("enhancer",false);
+            if(enhancer){
+                staIface=old.optString("staIface",old.optString("upstreamIface",""));
+                if(staIface.isEmpty())staIface=null;
+                staIfindex=old.optString("staIfindex","");staType=old.optString("staType","managed");staUp=old.optBoolean("staUp",true);
+                staDir=old.optString("staDir",STA_DIR);supplicantPid=old.optLong("supplicantPid",0);
+                JSONArray mounts=old.optJSONArray("chrootMounts");if(mounts!=null)chrootMounts=mounts;
+                ipForwardPrev=old.optInt("ipForwardPrev",-1);upstreamIface=staIface;
+            }
+            changed=true;restore();
+        }
         CoolingJob.recover();
         WpsJob.recover();
         killStrays();
@@ -130,6 +157,8 @@ public final class RadioWarden {
             else if(tool.equals("crack.wpa")){restore();result=new CrackJob(a.getJSONObject("source"),a.getJSONObject("dictionary"),p->tick(p),a.optString("engine","auto")).run();}
             else if(tool.equals("wifi.connect_verified")){restore();result=connectVerified(a);}
             else if(tool.equals("wps.oneshot")){restore();result=WpsJob.run(a,p->tick(p));}
+            else if(tool.equals("radio.enhancer"))result=enhancer(a);
+            else if(tool.equals("bluetooth.sdp"))result=bluetoothSdp(a);
             else throw new SecurityException("unknown_radio_operation");
         }catch(Exception e){
             error=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();
@@ -238,17 +267,46 @@ public final class RadioWarden {
     private static void killStrays()throws Exception {
         String ps=cmd("/system/bin/ps","-A","-o","PID,ARGS");
         for(String line:ps.split("\n")){
-            if(line.contains("/data/local/tmp/lambda-ap/hostapd.conf")||line.contains("ap-dnsmasq.conf")||line.contains("ap-sniff.pcap")||line.contains("ra-sender.py")||line.contains("ntlm-capture.py")){
+            if(line.contains("/data/local/tmp/lambda-ap/hostapd.conf")||line.contains("ap-dnsmasq.conf")||line.contains("ap-sniff.pcap")||line.contains("ra-sender.py")||line.contains("ntlm-capture.py")
+                ||line.contains(STA_CONF)||line.contains("/usr/sbin/dhcpcd")){
                 String pid=line.trim().split("\\s+")[0];
                 if(pid.matches("[0-9]+"))try{cmd("/system/bin/kill","-9",pid);}catch(Exception ignored){}
             }
         }
     }
+    private JSONObject bluetoothSdp(JSONObject a)throws Exception {
+        CoreEngine.keys(a,"address","snapshot_id","authorized");String address=a.getString("address");
+        if(!address.matches("(?i)([0-9a-f]{2}:){5}[0-9a-f]{2}"))throw new IllegalArgumentException("invalid_address");
+        File tool=new File("/data/local/tmp/sdptool");
+        if(!tool.isFile()||!tool.canExecute())throw new IOException("sdp_tool_missing");
+        String out=cmd(25,tool.getPath(),"-i","hci0","browse",address);
+        if(out.contains("Failed to connect")||out.contains("Host is down"))throw new IOException("sdp_unreachable");
+        JSONArray services=new JSONArray();String name="",pendingName="",handle="";java.util.List<String> uuids=new ArrayList<>();boolean classList=false;
+        for(String line:out.split("\n")){
+            String trimmed=line.trim();
+            if(trimmed.startsWith("Service RecHandle:")){
+                if(!handle.isEmpty())services.put(new JSONObject().put("handle",handle).put("name",name).put("uuids",new JSONArray(uuids)));
+                handle=trimmed.substring("Service RecHandle:".length()).trim();name=pendingName;pendingName="";uuids=new ArrayList<>();classList=false;
+            }else if(trimmed.startsWith("Service Name:"))pendingName=trimmed.substring("Service Name:".length()).trim();
+            else if(trimmed.equals("Service Class ID List:"))classList=true;
+            else if(trimmed.equals("Protocol Descriptor List:")||trimmed.equals("Profile Descriptor List:")||trimmed.equals("Service Description:")||trimmed.equals("Browse Group List:"))classList=false;
+            else if(classList&&trimmed.contains("(0x")){
+                int open=trimmed.lastIndexOf("(0x");int close=trimmed.indexOf(')',open);
+                if(close>open)uuids.add(trimmed.substring(open+1,close));
+            }else if(classList&&trimmed.startsWith("UUID 128:"))uuids.add(trimmed.substring("UUID 128:".length()).trim());
+        }
+        if(!handle.isEmpty())services.put(new JSONObject().put("handle",handle).put("name",name).put("uuids",new JSONArray(uuids)));
+        return new JSONObject().put("address",address).put("services",services).put("raw",out.substring(0,Math.min(out.length(),30000)))
+            .put("summary",services.length()+" SDP services via BlueZ/BT500")
+            .put("scope","Read-only SDP query through hci0 of the external adapter. No pairing, RFCOMM data, OBEX or writes.");
+    }
     private static String read(String p){try{return new String(java.nio.file.Files.readAllBytes(new File(p).toPath()),StandardCharsets.UTF_8).trim();}catch(Exception e){return "";}}
     private static String t(String es,String en){return Locale.getDefault().getLanguage().equals("en")?en:es;}
     private static String cmd(String... args)throws Exception {return cmd(7,args);}
-    private static String cmd(long seconds,String... args)throws Exception {
-        java.lang.Process p=new ProcessBuilder(args).redirectErrorStream(true).start();
+    private static String cmd(long seconds,String... args)throws Exception {return cmd(seconds,null,args);}
+    private static String cmd(long seconds,Map<String,String> env,String... args)throws Exception {
+        ProcessBuilder builder=new ProcessBuilder(args);if(env!=null)builder.environment().putAll(env);
+        java.lang.Process p=builder.redirectErrorStream(true).start();
         ByteArrayOutputStream out=new ByteArrayOutputStream();
         Thread drain=new Thread(()->{try{byte[] b=new byte[4096];int n;while((n=p.getInputStream().read(b))!=-1)if(out.size()<200000)out.write(b,0,n);}catch(IOException ignored){}});drain.start();
         if(!p.waitFor(seconds,TimeUnit.SECONDS)){p.destroyForcibly();drain.join(1000);throw new IOException("command_timeout: "+new File(args[0]).getName());}
@@ -271,12 +329,14 @@ public final class RadioWarden {
         if(new File("/sys/class/net/wlan0").exists())result.put(new JSONObject().put("id","internal").put("kind","internal").put("name","Samsung S10").put("chipset","BCM4375B1 · Nexmon").put("interface","wlan0").put("supported",new File(NEX).canExecute()&&new File(LIB).isFile()));
         File[] nets=new File("/sys/class/net").listFiles();if(nets==null)return result;
         for(File net:nets){
-            String name=net.getName();if(!name.matches("[a-zA-Z0-9_.-]{1,15}")||name.equals("wlan0")||name.equals("wlan1")||name.equals("p2p0"))continue;
+            // wlan1 is a valid USB name: the USB-ancestor test below already
+            // excludes framework virtual interfaces such as p2p0.
+            String name=net.getName();if(!name.matches("[a-zA-Z0-9_.-]{1,15}")||name.equals("wlan0")||name.equals("p2p0"))continue;
             File dev=new File(net,"device").getCanonicalFile(),usb=dev;
             while(usb!=null&&!new File(usb,"idVendor").exists())usb=usb.getParentFile();
             if(usb==null||!new File(net,"phy80211").exists())continue;
             String vid=read(usb+"/idVendor"),pid=read(usb+"/idProduct"),driver=new File(dev,"driver").getCanonicalFile().getName();
-            boolean supported=Arrays.asList("rtl88XXau","8812au","88XXau","rtl88x2bu","88x2bu","rtl8188eu","8188eu","mt76x2u","mt76x0u","ath9k_htc","rt2800usb").contains(driver);
+            boolean supported=Arrays.asList("rtl88XXau","8812au","88XXau","rtl88x2bu","88x2bu","rtl8188eu","8188eu","mt7601u","mt76x2u","mt76x0u","ath9k_htc","rt2800usb").contains(driver);
             String product=vid.equals("0bda")&&pid.equals("8812")?"ALFA AWUS036ACH / RTL8812AU":read(usb+"/product");
             String index=read(net+"/ifindex"),id=name+":"+index+":"+usb.getName()+":"+read(usb+"/devnum");
             result.put(new JSONObject().put("id",id).put("kind","external").put("name",product.isEmpty()?"USB Wi-Fi":product).put("chipset",driver).put("interface",name).put("ifindex",index).put("vid_pid",vid+":"+pid).put("supported",supported));
@@ -370,7 +430,13 @@ public final class RadioWarden {
     private synchronized void stopCapture()throws Exception {if(capture!=null){capture.destroy();if(!capture.waitFor(3,TimeUnit.SECONDS)){capture.destroyForcibly();capture.waitFor(2,TimeUnit.SECONDS);}capture=null;}}
     private synchronized void restore()throws Exception {
         if(burst!=null)burst.finish("cancelled");
-        stopCapture();if(!changed)return;ArrayList<String> errors=new ArrayList<>();
+        stopCapture();
+        if(enhancer)stopSupplicant();
+        if(!changed)return;ArrayList<String> errors=new ArrayList<>();
+        String sta=enhancer?staIface:null;
+        // Rules first, then the private table: Android evaluates rules before
+        // routes and a stale table entry would keep steering client traffic.
+        if(enhancer)removeEnhancerRouting();
         stopNat();
         try{cmd("/system/bin/iptables","-D","INPUT","-i",apIface,"-j","ACCEPT");}catch(Exception ignored){}
         try{cmd("/system/bin/iptables","-D","OUTPUT","-o",apIface,"-j","ACCEPT");}catch(Exception ignored){}
@@ -380,6 +446,13 @@ public final class RadioWarden {
         try{cmd("/system/bin/ip","route","del","255.255.255.255","dev",apIface==null?iface:apIface,"table","main");}catch(Exception ignored){}
         if(apIface!=null&&!apIface.equals(iface))try{cmd("/system/bin/iw","dev",apIface,"del");}catch(Exception ignored){}
         apIface=null;
+        if(sta!=null){
+            try{cmd("/system/bin/iptables","-D","INPUT","-i",sta,"-j","ACCEPT");}catch(Exception ignored){}
+            try{cmd("/system/bin/iptables","-D","OUTPUT","-o",sta,"-j","ACCEPT");}catch(Exception ignored){}
+            try{cmd("/system/bin/ip","addr","flush","dev",sta);}catch(Exception e){errors.add("sta_address");}
+            boolean staSame=staIfindex!=null&&staIfindex.equals(read("/sys/class/net/"+sta+"/ifindex"));
+            if(staSame)try{cmd("/system/bin/ip","link","set",sta,"down");cmd("/system/bin/iw","dev",sta,"set","type",staType);if(staUp)cmd("/system/bin/ip","link","set",sta,"up");}catch(Exception e){errors.add("sta_restore");}
+        }
         boolean same=ifindex!=null&&ifindex.equals(read("/sys/class/net/"+iface+"/ifindex"));
         if(same&&originalMac!=null&&!originalMac.isEmpty())try{cmd("/system/bin/ip","link","set",iface,"address",originalMac);}catch(Exception ignored){}
         originalMac=null;
@@ -394,8 +467,16 @@ public final class RadioWarden {
         }else if(same){
             try{cmd("/system/bin/ip","link","set",iface,"down");cmd("/system/bin/iw","dev",iface,"set","type",originalType);if(originalUp)cmd("/system/bin/ip","link","set",iface,"up");}catch(Exception e){errors.add("external_restore");}
         }
+        if(enhancer){
+            unmountChroot(errors);
+            deleteTree(new File(staDir));
+            new File("/data/local/tmp/lambda-ap/hostapd.conf").delete();
+            new File("/data/local/tmp/lambda-ap/deny.txt").delete();
+            new File(BASE+"/ap-dnsmasq.conf").delete();
+        }
         if(!errors.isEmpty())throw new IOException("restore_failed: "+errors);
         changed=false;monitor=false;session=null;new File(BASE,"restore.json").delete();
+        if(enhancer)clearEnhancer();
     }
     private boolean wifiConnected(){
         try{
@@ -618,7 +699,9 @@ public final class RadioWarden {
     }
     /** Manual AP: no survey and no monitor transition; the STA link stays as
      *  it is, which is also the coolest way to run the AP. */
-    private void prepareApManual(int ch)throws Exception {
+    private void prepareApManual(int ch)throws Exception {prepareApManual(ch,null);}
+    /** extra merges enhancer session fields into the same journal entry. */
+    private void prepareApManual(int ch,JSONObject extra)throws Exception {
         kind="internal";iface="wlan0";ifindex=read("/sys/class/net/"+iface+"/ifindex");
         if(ifindex==null||ifindex.isEmpty())throw new IOException("adapter_disconnected");
         originalType=match(cmd("/system/bin/iw","dev",iface,"info"),"(?m)^\\s*type (\\w+)");
@@ -638,7 +721,8 @@ public final class RadioWarden {
         // the driver's own address on the internal radio.
         cmd("/system/bin/ip","link","set",apIface,"up");
         JSONObject journal=new JSONObject().put("iface",iface).put("ifindex",ifindex).put("kind",kind).put("type",originalType).put("wifi",originalWifi).put("up",originalUp).put("monitor",false).put("ap",apIface).put("mac","");
-        try(FileOutputStream out=new FileOutputStream(new File(BASE,"restore.json"))){out.write(journal.toString().getBytes(StandardCharsets.UTF_8));out.getFD().sync();}
+        if(extra!=null)for(java.util.Iterator<String> keys=extra.keys();keys.hasNext();){String key=keys.next();journal.put(key,extra.get(key));}
+        writeJournal(journal);
         changed=true;monitor=false;lease=SystemClock.elapsedRealtime()+360000;session=UUID.randomUUID().toString();
         tick(new JSONObject().put("phase","ap_starting").put("adapter",kind).put("channel",ch));
     }
@@ -903,6 +987,504 @@ public final class RadioWarden {
         if(bytes>0&&bytes<=120000)result.put("pcap_base64",Base64.encodeToString(mergePcap(pcaps),Base64.NO_WRAP));
         for(File f:pcaps)f.delete();deny.delete();hostapdLog.delete();dnsLog.delete();ntlmLog.delete();ntlmFile.delete();new File(BASE,"ap-sniff.log").delete();
         return result;
+    }
+    /** Wi-Fi enhancer: external adapter joins the far network as a STA, the
+     *  internal phy keeps wlan0 and exposes ap0. The uplink lives in private
+     *  table 9002 so Android's own policy routing is never reused. */
+    private JSONObject enhancer(JSONObject a)throws Exception {
+        CoreEngine.keys(a,"adapter","upstream_ssid","upstream_security","upstream_passphrase","ap_ssid","ap_security","ap_passphrase","authorized");
+        if(!a.getBoolean("authorized"))throw new IOException("target_authorization_required");
+        String upSsid=a.getString("upstream_ssid");validSsid(upSsid,"invalid_ssid");
+        String upSecurity=a.has("upstream_security")?a.getString("upstream_security"):(a.optString("upstream_passphrase","").isEmpty()?"open":"wpa2");
+        if(!upSecurity.equals("wpa2")&&!upSecurity.equals("open"))throw new IOException("invalid_security");
+        String upPass=a.optString("upstream_passphrase","");
+        if(upSecurity.equals("wpa2")&&!upPass.matches("[\\x20-\\x7e]{8,63}"))throw new IOException("invalid_passphrase");
+        String apName=a.optString("ap_ssid","LambdaEnhanced");validSsid(apName,"invalid_ap_ssid");
+        String apSec=a.has("ap_security")?a.getString("ap_security"):(a.optString("ap_passphrase","").isEmpty()?"open":"wpa2");
+        if(!apSec.equals("wpa2")&&!apSec.equals("open"))throw new IOException("invalid_ap_security");
+        String apPass=a.optString("ap_passphrase","");
+        if(apSec.equals("wpa2")&&!apPass.matches("[\\x20-\\x7e]{8,63}"))throw new IOException("invalid_ap_passphrase");
+        // Never inherit an earlier session's radio state.
+        restore();
+        JSONObject device=adapter(a.getString("adapter"));
+        if(!device.optString("kind").equals("external"))throw new IOException("external_adapter_required");
+        String ifname=device.getString("interface");
+        if(!ifname.matches("[a-zA-Z0-9_.-]{1,15}"))throw new IOException("invalid_adapter_interface");
+        long started=SystemClock.elapsedRealtime();
+        JSONArray events=new JSONArray(),clients=new JSONArray();
+        LinkedHashMap<String,JSONObject> stations=new LinkedHashMap<>();
+        int temp=0,chosenChannel=1+(int)(Math.random()*13);
+        String outcome="failed",error="",receiptBssid="",staDiag="";
+        boolean running=false,restored=false,receiptInternet=false;
+        java.lang.Process ap=null,dns=null;
+        File dnsConf=new File(BASE,"ap-dnsmasq.conf"),hostapdLog=new File(BASE,"ap-hostapd.log"),dnsLog=new File(BASE,"ap-dnsmasq.log");
+        try {
+            staIface=ifname;staIfindex=read("/sys/class/net/"+ifname+"/ifindex");
+            staType=match(cmd("/system/bin/iw","dev",ifname,"info"),"(?m)^\\s*type (\\w+)");
+            if(staType.isEmpty())staType="managed";
+            staUp=(Long.decode(read("/sys/class/net/"+ifname+"/flags"))&1)!=0;
+            boolean wifiOn=cmd("/system/bin/settings","get","global","wifi_on").trim().equals("1");
+            // Journal before any mutation; a crash from here on is recoverable.
+            iface=ifname;ifindex=staIfindex;kind="external";originalType=staType;originalUp=staUp;originalWifi=wifiOn;monitor=false;apIface="ap0";
+            upstreamIface=ifname;upstreamSsid=upSsid;upstreamIp="";upstreamGw="";upstreamDns="";upstreamSignal=0;
+            apSsid=apName;apSecurity=apSec;apBssid="";apChannel=chosenChannel;
+            chrootMounts=new JSONArray();supplicant=null;supplicantPid=0;
+            internetVerified=false;internetChecked=0;internetMethod="none";
+            JSONObject journal=new JSONObject().put("iface",ifname).put("ifindex",staIfindex).put("kind","external")
+                .put("type",staType).put("wifi",wifiOn).put("up",staUp).put("monitor",false).put("ap","ap0").put("mac","");
+            mergeKeys(journal,enhancerExtra());
+            writeJournal(journal);
+            enhancer=true;changed=true;
+            event(events,t("Conectando el adaptador externo a ","Connecting the external adapter to ")+upSsid);
+            tick(enhancerProgress("sta",started,0,events,clients,false));
+            // Keep staType as the original so the journal can restore it.
+            if(!staType.equals("managed")){cmd("/system/bin/ip","link","set",ifname,"down");cmd("/system/bin/iw","dev",ifname,"set","type","managed");}
+            cmd("/system/bin/ip","link","set",ifname,"up");
+            // The survey leaves the adapter in monitor; a leftover monitor link would never associate.
+            if(!match(cmd("/system/bin/iw","dev",ifname,"info"),"(?m)^\\s*type (\\w+)").equals("managed"))throw new IOException("adapter_not_managed");
+            new File("/data/local/tmp/lambda-wps/home").mkdirs();
+            // Managed-mode scan: proves the adapter (not just monitor) can see the AP at all.
+            String scanOut="";boolean scanOk=false;
+            for(int attempt=0;attempt<2&&!scanOk;attempt++){
+                try{scanOut=cmd(15,"/system/bin/iw","dev",ifname,"scan");scanOk=true;}
+                catch(Exception e){event(events,"Escaneo del adaptador no disponible"+(attempt==0?"; reintentando":""));if(attempt==0)try{Thread.sleep(1200);}catch(InterruptedException ignored){}}
+            }
+            int seen=0;for(String line:scanOut.split("\\n"))if(line.trim().startsWith("SSID:"))seen++;
+            boolean targetSeen=scanOk&&scanOut.toLowerCase(java.util.Locale.US).contains("ssid: "+upSsid.toLowerCase(java.util.Locale.US));
+            if(scanOk)event(events,"Escaneo del adaptador: "+seen+" redes; "+upSsid+(targetSeen?" visible":" no visible"));
+            File dir=new File(staDir);
+            deleteTree(dir);privateDir(dir);privateDir(new File(dir,"ctrl"));
+            StringBuilder conf=new StringBuilder();
+            conf.append("ctrl_interface=").append(staDir).append("/ctrl\n");
+            conf.append("ctrl_interface_group=0\nupdate_config=0\nap_scan=1\np2p_disabled=1\nnetwork={\n");
+            // Hex SSID: quoting or comment characters must not break the parser.
+            conf.append("ssid=").append(hex(upSsid.getBytes(StandardCharsets.UTF_8))).append('\n');
+            if(upSecurity.equals("wpa2")){
+                // The passphrase never reaches argv or a generated plaintext file.
+                conf.append("psk=").append(wpaPsk(upPass,upSsid)).append('\n');
+                conf.append("key_mgmt=WPA-PSK\nproto=RSN\npairwise=CCMP\ngroup=CCMP\nieee80211w=1\n");
+            }else conf.append("key_mgmt=NONE\n");
+            conf.append("scan_ssid=1\n}\n");
+            File supplicantLog=new File(dir,"supplicant.log");
+            writeSecret(new File(STA_CONF),conf.toString());
+            ProcessBuilder sta=new ProcessBuilder(STA_BIN+"/wpa_supplicant","-Dnl80211","-i",ifname,"-c",STA_CONF);
+            Map<String,String> staEnv=sta.environment();
+            staEnv.put("PATH",STA_BIN+":/system/bin");staEnv.put("LD_LIBRARY_PATH",STA_LIB);staEnv.put("HOME","/data/local/tmp/lambda-wps/home");
+            // No -K/-d: raw key material must never reach the log.
+            sta.redirectErrorStream(true).redirectOutput(supplicantLog);
+            supplicant=sta.start();supplicantPid=findPid(STA_CONF);journalEnhancer();
+            long deadline=SystemClock.elapsedRealtime()+40000;boolean associated=false;String staFailure="upstream_not_found";
+            while(SystemClock.elapsedRealtime()<deadline){
+                String log=read(supplicantLog.getPath());
+                if(log.contains("WRONG_KEY")||log.contains("4-Way Handshake failed")){staFailure="wrong_psk";break;}
+                if(log.contains("ASSOC-REJECT")||log.contains("Association rejected")){staFailure="assoc_rejected";break;}
+                if(!supplicant.isAlive())break;
+                if(new File(dir,"ctrl/"+ifname).exists())try{
+                    if(cmd(5,termuxEnv(),STA_BIN+"/wpa_cli","-p",dir+"/ctrl","-i",ifname,"status").contains("wpa_state=COMPLETED")){associated=true;break;}
+                }catch(Exception ignored){}
+                tick(enhancerProgress("sta",started,0,events,clients,false));
+                Thread.sleep(600);
+            }
+            if(!associated){
+                String log=read(supplicantLog.getPath());
+                if(log.contains("WRONG_KEY")||log.contains("4-Way Handshake failed"))staFailure="wrong_psk";
+                else if(log.contains("ASSOC-REJECT")||log.contains("Association rejected"))staFailure="assoc_rejected";
+                else if(log.contains("Failed to initialize driver interface")||log.contains("Could not configure driver mode"))staFailure="driver_unsupported";
+                else if(scanOk&&!targetSeen)staFailure="upstream_not_visible";
+                // Keep a short, key-free tail so a failed attempt can be diagnosed afterwards.
+                StringBuilder diag=new StringBuilder();
+                for(String line:log.split("\\n")){
+                    String low=line.toLowerCase(java.util.Locale.US);
+                    if(low.contains("psk")||low.contains("passphrase")||low.contains("key="))continue;
+                    diag.append(line.trim()).append(' ');
+                    if(diag.length()>520)break;
+                }
+                staDiag=diag.toString().trim();
+                if(!staDiag.isEmpty())event(events,"STA: "+staDiag.substring(0,Math.min(180,staDiag.length())));
+                throw new IOException(staFailure);
+            }
+            event(events,t("Enlace ascendente establecido","Uplink established"));
+            tick(enhancerProgress("sta",started,0,events,clients,true));
+            mountChroot();
+            ProcessBuilder dhcp=new ProcessBuilder("/system/bin/chroot",LEX_ROOT,"/usr/sbin/dhcpcd","-4","-1","-B","-G","-C","resolv.conf","-C","hostname","-t","20",ifname);
+            dhcp.environment().put("PATH","/usr/sbin:/usr/bin:/sbin:/bin");
+            try{ticked(dhcp,35,enhancerProgress("sta",started,0,events,clients,true));}
+            catch(IOException e){String message=e.getMessage()==null?"":e.getMessage();throw new IOException(message.contains("timed out")||message.contains("timeout")?"dhcp_timeout":"dhcp_failed");}
+            String lease;
+            try{lease=cmd(10,"/system/bin/chroot",LEX_ROOT,"/usr/sbin/dhcpcd","-4","-U",ifname);}
+            catch(Exception e){throw new IOException("dhcp_failed");}
+            upstreamIp=leaseValue(lease,"ip_address");
+            if(!validIpv4(upstreamIp))throw new IOException("dhcp_failed");
+            int prefix=prefixOf(leaseValue(lease,"subnet_mask"));
+            if(prefix<0)prefix=prefixOf(leaseValue(lease,"prefix"));
+            if(prefix<0)try{prefix=prefixFromAddress(cmd("/system/bin/ip","-4","addr","show",ifname));}catch(Exception ignored){}
+            if(prefix<0)throw new IOException("dhcp_failed");
+            upstreamGw=firstIpv4(leaseValue(lease,"routers"));
+            upstreamDns=firstIpv4(leaseValue(lease,"domain_name_servers"));
+            journalEnhancer();
+            event(events,"DHCP "+upstreamIp+(upstreamGw.isEmpty()?"":" · "+upstreamGw));
+            tick(enhancerProgress("sta",started,0,events,clients,true));
+            addEnhancerRouting(prefix);
+            addEnhancerNat();
+            tick(enhancerProgress("ap",started,0,events,clients,true));
+            prepareApManual(chosenChannel,enhancerExtra());
+            try{writePlain("/proc/sys/net/ipv6/conf/ap0/disable_ipv6","1");}catch(Exception e){event(events,"ap0 IPv6 disable failed");}
+            File apDir=new File("/data/local/tmp/lambda-ap");
+            if(java.nio.file.Files.isSymbolicLink(apDir.toPath()))throw new IOException("ap_directory_unavailable");
+            if(!apDir.isDirectory()&&!apDir.mkdir())throw new IOException("ap_directory_unavailable");
+            apDir.setReadable(true,false);apDir.setExecutable(true,false);
+            File hostapdConf=new File(apDir,"hostapd.conf"),deny=new File(apDir,"deny.txt");
+            write(deny,"");deny.setReadable(true,false);
+            StringBuilder hostapd=new StringBuilder("interface=ap0\ndriver=nl80211\nssid="+apName+"\nhw_mode=g\nchannel="+chosenChannel+"\nwmm_enabled=1\nieee80211n=1\nht_capab=[SHORT-GI-20]\nauth_algs=1\nignore_broadcast_ssid=0\nmacaddr_acl=0\ndeny_mac_file="+deny.getPath()+"\n");
+            if(apSec.equals("wpa2"))hostapd.append("wpa=2\nwpa_passphrase=").append(apPass).append("\nrsn_pairwise=CCMP\nwpa_key_mgmt=WPA-PSK\nieee80211w=1\n");
+            write(hostapdConf,hostapd.toString());hostapdConf.setReadable(true,false);
+            ap=new ProcessBuilder("/vendor/bin/hw/hostapd",hostapdConf.getPath()).redirectErrorStream(true).redirectOutput(hostapdLog).start();
+            long apDeadline=SystemClock.elapsedRealtime()+12000;boolean apReady=false;
+            while(SystemClock.elapsedRealtime()<apDeadline){
+                if(!ap.isAlive())break;
+                if(cmd("/system/bin/iw","dev","ap0","info").contains("type AP")){apReady=true;break;}
+                tick(enhancerProgress("ap",started,0,events,clients,true));
+                Thread.sleep(400);
+            }
+            if(!apReady){try{write(hostapdLog,cmd("/system/bin/logcat","-d","-t","80","-s","hostapd"));}catch(Exception ignored){}throw new IOException("ap_start_failed");}
+            receiptBssid=match(cmd("/system/bin/iw","dev","ap0","info"),"(?m)^\\s*addr\\s+([0-9a-fA-F:]{17})");
+            if(receiptBssid.isEmpty())receiptBssid=read("/sys/class/net/ap0/address");
+            apBssid=receiptBssid.toLowerCase(Locale.US);receiptBssid=apBssid;
+            cmd("/system/bin/ip","addr","add","192.168.50.1/24","dev","ap0");
+            try{cmd("/system/bin/ip","route","add","255.255.255.255","dev","ap0","table","main");}catch(Exception ignored){}
+            try{cmd("/system/bin/ip","rule","add","iif","ap0","lookup","main","pref","8999");}catch(Exception ignored){}
+            try{cmd("/system/bin/ip","rule","add","to","192.168.50.0/24","lookup","main","pref","8996");}catch(Exception ignored){}
+            try{cmd("/system/bin/ip","rule","add","to","255.255.255.255/32","lookup","main","pref","9001");}catch(Exception ignored){}
+            try{cmd("/system/bin/iptables","-I","INPUT","1","-i","ap0","-j","ACCEPT");}catch(Exception ignored){}
+            try{cmd("/system/bin/iptables","-I","OUTPUT","1","-o","ap0","-j","ACCEPT");}catch(Exception ignored){}
+            String resolver=upstreamDns.isEmpty()?"1.1.1.1":upstreamDns;
+            // ROM dnsmasq is 2.51: no server= proxying; clients get the uplink resolver.
+            String dnsText="interface=ap0\nbind-interfaces\ndhcp-range=192.168.50.10,192.168.50.100,12h\ndhcp-option=3,192.168.50.1\ndhcp-option=6,"+resolver+"\nno-resolv\nlog-queries\nlog-dhcp\ndhcp-broadcast=tag:ap0\n";
+            write(dnsConf,dnsText);
+            dns=new ProcessBuilder("/system/bin/dnsmasq","-C",dnsConf.getPath(),"--no-daemon").redirectErrorStream(true).redirectOutput(dnsLog).start();
+            Thread.sleep(800);if(!dns.isAlive())throw new IOException("ap_dhcp_failed");
+            event(events,t("AP listo en el canal ","AP ready on channel ")+chosenChannel);
+            boolean pingOk=pingUplink(ifname,upstreamGw);
+            long lastPing=SystemClock.elapsedRealtime();
+            boolean tls=tlsVia(upstreamIp);
+            long lastTls=SystemClock.elapsedRealtime();
+            internetChecked=lastTls;
+            if(tls){internetVerified=true;internetMethod="tls";event(events,t("Internet verificado (TLS)","Internet verified (TLS)"));}
+            else internetMethod=pingOk?"ping":"none";
+            int internetFailures=internetVerified?0:1;
+            tick(enhancerProgress("ap",started,0,events,clients,true));
+            running=true;
+            String bigZone=null;
+            File[] zones=new File("/sys/class/thermal").listFiles();
+            if(zones!=null)for(File zone:zones)if(read(zone.getPath()+"/type").equals("BIG")){bigZone=zone.getPath()+"/temp";break;}
+            int upstreamMisses=0;
+            while(true){
+                long now=SystemClock.elapsedRealtime();
+                try{temp=bigZone==null?0:Integer.parseInt(read(bigZone).trim());}catch(Exception ignored){}
+                if(temp>=78000){outcome="thermal_stop";event(events,t("Temperatura crítica; enhancer detenido","Critical temperature; enhancer stopped"));break;}
+                String link=upstreamLinkInfo();
+                if(link==null){if(++upstreamMisses>=2){outcome="upstream_lost";event(events,t("Enlace ascendente perdido","Uplink lost"));break;}}
+                else{upstreamMisses=0;upstreamSignal=signalOf(link);}
+                if(!ap.isAlive()){outcome="failed";error="ap_process_exited";event(events,t("El AP se ha detenido","The AP stopped"));break;}
+                if(now-lastPing>=15000){lastPing=now;pingOk=pingUplink(ifname,upstreamGw);}
+                if(now-lastTls>=60000){
+                    lastTls=now;boolean online=tlsVia(upstreamIp);internetChecked=now;
+                    if(online){if(!internetVerified)event(events,t("Internet verificado (TLS)","Internet verified (TLS)"));internetVerified=true;internetFailures=0;internetMethod="tls";}
+                    else{internetFailures++;internetMethod=pingOk?"ping":"none";if(internetVerified&&internetFailures>=2){internetVerified=false;event(events,t("Internet perdido","Internet lost"));}}
+                }
+                LinkedHashSet<String> current=new LinkedHashSet<>();
+                try{Matcher station=Pattern.compile("Station ([0-9a-fA-F:]{17})").matcher(cmd("/system/bin/iw","dev","ap0","station","dump"));while(station.find())current.add(station.group(1).toLowerCase(Locale.US));}catch(Exception ignored){}
+                HashMap<String,String[]> dhcpLeases=leases(dnsLog);
+                for(String mac:new ArrayList<>(stations.keySet()))if(!current.contains(mac)){
+                    JSONObject gone=stations.remove(mac);
+                    event(events,(gone!=null&&!gone.optString("name","").isEmpty()?gone.optString("name"):mac)+t(" se ha desconectado"," left"));
+                }
+                for(String mac:current){
+                    String[] row=dhcpLeases.get(mac);if(row==null)continue;
+                    JSONObject known=stations.get(mac);
+                    if(known==null){stations.put(mac,new JSONObject().put("mac",mac).put("ip",row[0]).put("name",row[1]).put("since",System.currentTimeMillis()));
+                        event(events,(!row[1].isEmpty()?row[1]:mac)+t(" conectado ("," connected (")+row[0]+")");}
+                    else if(!known.optString("ip").equals(row[0]))known.put("ip",row[0]).put("name",row[1]);
+                }
+                clients=new JSONArray();
+                for(JSONObject station:stations.values())clients.put(new JSONObject(station.toString()));
+                tick(enhancerProgress("running",started,temp,events,clients,true));
+                Thread.sleep(900);
+            }
+        }catch(InterruptedException e){outcome=running?"stopped":"cancelled";}
+        catch(Exception e){
+            error=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();
+            outcome="failed";event(events,error);
+        }finally{
+            receiptInternet=internetVerified;
+            if(receiptBssid.isEmpty())receiptBssid=apBssid;
+            stopQuietly(dns);stopQuietly(ap);
+            try{cmd("/system/bin/ip","addr","del","192.168.50.1/24","dev",apIface==null?"ap0":apIface);}catch(Exception ignored){}
+            boolean restoreOk=true;
+            try{restore();}catch(Exception e){restoreOk=false;error="restore_failed: "+(e.getMessage()==null?"":e.getMessage());}
+            restored=restoreOk&&!changed;
+            if(!restored)outcome="restore_failed";
+            // Fixed worker paths, never caller supplied.
+            deleteTree(new File(STA_DIR));
+            dnsConf.delete();hostapdLog.delete();dnsLog.delete();
+            new File("/data/local/tmp/lambda-ap").delete();
+        }
+        boolean partial=!(restored&&outcome.equals("stopped"));
+        JSONObject result=new JSONObject().put("outcome",outcome).put("upstream_ssid",upSsid).put("upstream_iface",ifname).put("sta_debug",staDiag)
+            .put("upstream_internet",receiptInternet).put("ap_ssid",apName).put("ap_bssid",receiptBssid)
+            .put("ap_channel",chosenChannel).put("ap_security",apSec).put("clients",stations.size())
+            .put("seconds",(SystemClock.elapsedRealtime()-started)/1000).put("events",events)
+            .put("restored",restored).put("partial",partial);
+        if(!error.isEmpty())result.put("error",error);
+        return result;
+    }
+    private static void validSsid(String ssid,String error)throws IOException {
+        if(ssid==null||ssid.isEmpty()||ssid.indexOf('\n')>=0||ssid.indexOf('\0')>=0||ssid.getBytes(StandardCharsets.UTF_8).length>32)throw new IOException(error);
+    }
+    private static String hex(byte[] value){
+        StringBuilder out=new StringBuilder();for(byte b:value)out.append(String.format(Locale.US,"%02x",b&255));return out.toString();
+    }
+    /** WPA2 PSK derivation, so the passphrase never reaches argv or a file. */
+    private static String wpaPsk(String passphrase,String ssid)throws Exception {
+        javax.crypto.SecretKeyFactory factory=javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1");
+        javax.crypto.spec.PBEKeySpec spec=new javax.crypto.spec.PBEKeySpec(passphrase.toCharArray(),ssid.getBytes(StandardCharsets.UTF_8),4096,256);
+        try{
+            byte[] key=factory.generateSecret(spec).getEncoded();return hex(key);
+        }finally{spec.clearPassword();}
+    }
+    private static void writeSecret(File file,String value)throws Exception {
+        try(FileOutputStream out=new FileOutputStream(file)){out.write(value.getBytes(StandardCharsets.UTF_8));out.getFD().sync();}
+        file.setReadable(false,false);file.setWritable(false,false);file.setExecutable(false,false);
+        file.setReadable(true,true);file.setWritable(true,true);
+    }
+    private static void privateDir(File dir)throws IOException {
+        // /data/local/tmp is shell-writable: never follow a planted symlink.
+        if(java.nio.file.Files.isSymbolicLink(dir.toPath()))dir.delete();
+        if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("sta_directory_unavailable");
+        dir.setReadable(false,false);dir.setWritable(false,false);dir.setExecutable(false,false);
+        dir.setReadable(true,true);dir.setWritable(true,true);dir.setExecutable(true,true);
+    }
+    private static void writeJournal(JSONObject journal)throws Exception {
+        try(FileOutputStream out=new FileOutputStream(new File(BASE,"restore.json"))){out.write(journal.toString().getBytes(StandardCharsets.UTF_8));out.getFD().sync();}
+    }
+    private static void mergeKeys(JSONObject target,JSONObject values)throws Exception {
+        for(java.util.Iterator<String> keys=values.keys();keys.hasNext();){String key=keys.next();target.put(key,values.get(key));}
+    }
+    private JSONObject enhancerExtra()throws Exception {
+        JSONObject extra=new JSONObject().put("enhancer",true).put("upstreamIface",staIface==null?"":staIface)
+            .put("staDir",staDir).put("supplicantPid",supplicantPid).put("chrootMounts",chrootMounts)
+            .put("staIface",staIface==null?"":staIface).put("staIfindex",staIfindex==null?"":staIfindex)
+            .put("staType",staType).put("staUp",staUp);
+        if(ipForwardPrev>=0)extra.put("ipForwardPrev",ipForwardPrev);
+        return extra;
+    }
+    private void journalEnhancer()throws Exception {
+        JSONObject journal;
+        try{journal=new JSONObject(read(BASE+"/restore.json"));}catch(Exception e){journal=new JSONObject();}
+        mergeKeys(journal,enhancerExtra());writeJournal(journal);
+    }
+    private static Map<String,String> termuxEnv(){
+        HashMap<String,String> env=new HashMap<>();
+        env.put("PATH",STA_BIN+":/system/bin");env.put("LD_LIBRARY_PATH",STA_LIB);env.put("HOME","/data/local/tmp/lambda-wps/home");
+        return env;
+    }
+    private void mountChroot()throws Exception {
+        chrootMounts=new JSONArray();
+        chrootMount(LEX_ROOT+"/proc","proc");
+        chrootMount(LEX_ROOT+"/dev","dev");
+        journalEnhancer();
+    }
+    private void chrootMount(String target,String type)throws Exception {
+        File point=new File(target);
+        if(!point.isDirectory()&&!point.mkdirs())throw new IOException("chroot_mount_point_missing");
+        if(read("/proc/mounts").contains(" "+target+" "))return;
+        if(type.equals("dev"))cmd("/system/bin/mount","-o","bind","/dev",target);
+        else cmd("/system/bin/mount","-t",type,type,target);
+        if(!read("/proc/mounts").contains(" "+target+" "))throw new IOException("chroot_mount_failed");
+        chrootMounts.put(target);journalEnhancer();
+    }
+    /** Reverse unmount of only the mount points this worker mounted. */
+    private void unmountChroot(ArrayList<String> errors)throws Exception {
+        JSONArray remaining=new JSONArray();
+        for(int i=chrootMounts.length()-1;i>=0;i--){
+            String target=chrootMounts.optString(i,"");
+            if(!target.startsWith(LEX_ROOT+"/")||!target.matches("[a-zA-Z0-9_./-]{1,200}"))continue;
+            try{cmd("/system/bin/umount",target);}catch(Exception e){
+                try{cmd("/system/bin/umount","-l",target);}catch(Exception ignored){}
+            }
+            if(read("/proc/mounts").contains(" "+target+" "))remaining.put(target);
+        }
+        chrootMounts=remaining;
+    }
+    private static void deleteTree(File file){
+        if(java.nio.file.Files.isSymbolicLink(file.toPath())){file.delete();return;}
+        File[] children=file.listFiles();if(children!=null)for(File child:children)deleteTree(child);
+        file.delete();
+    }
+    private static boolean supplicantCommand(long pid){return read("/proc/"+pid+"/cmdline").contains(STA_CONF);}
+    /** Process.pid() is Java 9+, and the build uses --release 8; find it from ps instead. */
+    private static long findPid(String needle){
+        try{
+            for(String line:cmd("/system/bin/ps","-A","-o","PID,ARGS").split("\n")){
+                if(line.contains(needle)){
+                    String pid=line.trim().split("\\s+")[0];
+                    if(pid.matches("[0-9]+"))return Long.parseLong(pid);
+                }
+            }
+        }catch(Exception ignored){}
+        return 0;
+    }
+    private void stopSupplicant(){
+        java.lang.Process process=supplicant;
+        try{
+            if(staIface!=null&&staIface.matches("[a-zA-Z0-9_.-]{1,15}")&&new File(STA_BIN+"/wpa_cli").canExecute())
+                cmd(4,termuxEnv(),STA_BIN+"/wpa_cli","-p",staDir+"/ctrl","-i",staIface,"terminate");
+        }catch(Exception ignored){}
+        if(process!=null){stopQuietly(process);supplicant=null;}
+        else if(supplicantPid>0&&supplicantCommand(supplicantPid))try{cmd("/system/bin/kill","-9",Long.toString(supplicantPid));}catch(Exception ignored){}
+        supplicantPid=0;
+    }
+    private void clearEnhancer(){
+        enhancer=false;supplicant=null;supplicantPid=0;staIface=null;staIfindex=null;staType="managed";staUp=false;
+        chrootMounts=new JSONArray();upstreamIface=null;
+        upstreamSsid="";upstreamIp="";upstreamGw="";upstreamDns="";upstreamSignal=0;internetVerified=false;internetChecked=0;internetMethod="none";
+        apSsid="";apSecurity="open";apBssid="";apChannel=0;
+    }
+    private void removeEnhancerRouting(){
+        for(String pref:new String[]{"8990","8991","8997"})try{cmd("/system/bin/ip","rule","del","pref",pref);}catch(Exception ignored){}
+        try{cmd("/system/bin/ip","route","flush","table",ENHANCER_TABLE);}catch(Exception ignored){}
+    }
+    private void addEnhancerRouting(int prefix)throws Exception {
+        removeEnhancerRouting();
+        if(prefix>0)cmd("/system/bin/ip","route","add",networkOf(upstreamIp,prefix)+"/"+prefix,"dev",staIface,"table",ENHANCER_TABLE,"scope","link");
+        if(upstreamGw.isEmpty())cmd("/system/bin/ip","route","add","default","dev",staIface,"table",ENHANCER_TABLE);
+        else cmd("/system/bin/ip","route","add","default","via",upstreamGw,"dev",staIface,"table",ENHANCER_TABLE);
+        cmd("/system/bin/ip","rule","add","from",upstreamIp,"lookup",ENHANCER_TABLE,"pref","8990");
+        cmd("/system/bin/ip","rule","add","oif",staIface,"lookup",ENHANCER_TABLE,"pref","8991");
+        cmd("/system/bin/ip","rule","add","from","192.168.50.0/24","lookup",ENHANCER_TABLE,"pref","8997");
+    }
+    private void addEnhancerNat()throws Exception {
+        ipForwardPrev=read("/proc/sys/net/ipv4/ip_forward").equals("1")?1:0;
+        journalEnhancer();
+        writePlain("/proc/sys/net/ipv4/ip_forward","1");
+        cmd("/system/bin/iptables","-t","nat","-A","POSTROUTING","-o",staIface,"-j","MASQUERADE");
+        cmd("/system/bin/iptables","-I","FORWARD","1","-i","ap0","-o",staIface,"-j","ACCEPT");
+        cmd("/system/bin/iptables","-I","FORWARD","1","-i",staIface,"-o","ap0","-m","state","--state","RELATED,ESTABLISHED","-j","ACCEPT");
+        cmd("/system/bin/iptables","-I","INPUT","1","-i",staIface,"-j","ACCEPT");
+        cmd("/system/bin/iptables","-I","OUTPUT","1","-o",staIface,"-j","ACCEPT");
+    }
+    private static String leaseValue(String text,String key){
+        for(String line:text.split("\n")){
+            int eq=line.indexOf('=');if(eq<=0)continue;
+            if(line.substring(0,eq).trim().equals(key))return line.substring(eq+1).trim();
+        }
+        return "";
+    }
+    private static String firstIpv4(String value){
+        if(value==null)return "";
+        for(String token:value.trim().split("[\\s,]+"))if(validIpv4(token))return token;
+        return "";
+    }
+    private static int prefixOf(String mask){
+        if(mask==null||mask.isEmpty())return -1;
+        if(mask.matches("\\d{1,2}")){int prefix=Integer.parseInt(mask);return prefix<=32?prefix:-1;}
+        if(!mask.matches("\\d{1,3}(\\.\\d{1,3}){3}"))return -1;
+        int value=0;
+        for(String part:mask.split("\\.")){int octet=Integer.parseInt(part);if(octet>255)return -1;value=(value<<8)|octet;}
+        return Integer.bitCount(value);
+    }
+    private static int prefixFromAddress(String text){
+        String cidr=match(text,"inet\\s+[0-9.]+/([0-9]{1,2})");
+        return cidr.isEmpty()?-1:Math.min(32,Integer.parseInt(cidr));
+    }
+    private static boolean validIpv4(String value){
+        if(value==null||!value.matches("\\d{1,3}(\\.\\d{1,3}){3}"))return false;
+        for(String part:value.split("\\."))if(Integer.parseInt(part)>255)return false;
+        return true;
+    }
+    private static String networkOf(String ip,int prefix)throws Exception {
+        byte[] address=InetAddress.getByName(ip).getAddress();
+        if(address.length!=4)throw new IOException("invalid_upstream_address");
+        int value=((address[0]&255)<<24)|((address[1]&255)<<16)|((address[2]&255)<<8)|(address[3]&255);
+        int mask=prefix<=0?0:0xffffffff<<(32-prefix);int network=value&mask;
+        return ((network>>>24)&255)+"."+((network>>>16)&255)+"."+((network>>>8)&255)+"."+(network&255);
+    }
+    private String upstreamLinkInfo(){
+        try{
+            if(staIface==null||staIfindex==null||!staIfindex.equals(read("/sys/class/net/"+staIface+"/ifindex")))return null;
+            String link=cmd("/system/bin/iw","dev",staIface,"link");
+            return link.contains("Connected to")?link:null;
+        }catch(Exception e){return null;}
+    }
+    private static int signalOf(String link){
+        String signal=match(link,"signal:\\s*(-?[0-9]+) dBm");
+        try{return signal.isEmpty()?0:Integer.parseInt(signal);}catch(NumberFormatException e){return 0;}
+    }
+    private static boolean pingVia(String iface,String target){
+        if(iface==null||target==null||target.isEmpty())return false;
+        try{cmd(10,"/system/bin/ping","-I",iface,"-c","2","-W","2","-w","6",target);return true;}catch(Exception e){return false;}
+    }
+    /** Always probes 1.1.1.1; the gateway is an extra check when DHCP gave one. */
+    private static boolean pingUplink(String iface,String gateway){
+        boolean gatewayOk=gateway==null||gateway.isEmpty()||pingVia(iface,gateway);
+        return pingVia(iface,"1.1.1.1")&&gatewayOk;
+    }
+    /** Handshake required: a TCP connect alone does not prove internet. */
+    private static boolean tlsVia(String local)throws Exception {
+        if(!validIpv4(local))return false;
+        InetAddress bind=InetAddress.getByName(local);
+        for(String host:new String[]{"1.1.1.1","8.8.8.8"}){
+            Socket socket=new Socket();
+            try{
+                socket.bind(new InetSocketAddress(bind,0));
+                socket.connect(new InetSocketAddress(host,443),2000);
+                socket.setSoTimeout(2000);
+                javax.net.ssl.SSLSocketFactory factory=(javax.net.ssl.SSLSocketFactory)javax.net.ssl.SSLSocketFactory.getDefault();
+                javax.net.ssl.SSLSocket ssl=(javax.net.ssl.SSLSocket)factory.createSocket(socket,host,443,true);
+                try{
+                    javax.net.ssl.SSLParameters parameters=ssl.getSSLParameters();
+                    parameters.setEndpointIdentificationAlgorithm("HTTPS");ssl.setSSLParameters(parameters);
+                    ssl.setSoTimeout(2000);ssl.startHandshake();return true;
+                }finally{try{ssl.close();}catch(Exception ignored){}}
+            }catch(Exception e){
+                // Unreachable or untrusted endpoint: try the fallback address.
+            }finally{try{socket.close();}catch(Exception ignored){}}
+        }
+        return false;
+    }
+    /** Runs a bounded setup process while keeping Core's heartbeat alive. */
+    private String ticked(ProcessBuilder builder,long timeoutSeconds,JSONObject progress)throws Exception {
+        if(closing)throw new InterruptedException("worker_stopping");
+        java.lang.Process process=builder.redirectErrorStream(true).start();
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        Thread drain=new Thread(()->{try{byte[] buffer=new byte[4096];int n;while((n=process.getInputStream().read(buffer))!=-1)if(out.size()<200000)out.write(buffer,0,n);}catch(IOException ignored){}});
+        drain.start();
+        long deadline=SystemClock.elapsedRealtime()+timeoutSeconds*1000;
+        try{
+            while(process.isAlive()){
+                if(SystemClock.elapsedRealtime()>deadline){process.destroyForcibly();throw new IOException("command_timeout");}
+                tick(progress);Thread.sleep(750);
+            }
+            drain.join(1000);
+            String value=out.toString("UTF-8");
+            if(process.exitValue()!=0){
+                String command=builder.command().get(0);
+                throw new IOException(command.substring(command.lastIndexOf('/')+1)+": "+value.substring(0,Math.min(300,value.length())));
+            }
+            return value;
+        }finally{if(process.isAlive())process.destroyForcibly();}
+    }
+    private JSONObject enhancerProgress(String phase,long started,int temp,JSONArray events,JSONArray clients,boolean upstreamActive)throws Exception {
+        JSONObject upstream=new JSONObject().put("iface",staIface==null?"":staIface).put("ssid",upstreamSsid)
+            .put("ipv4",upstreamIp).put("gateway",upstreamGw).put("signal_dbm",upstreamSignal)
+            .put("internet_verified",internetVerified).put("internet_checked_ms",internetChecked)
+            .put("internet_method",internetMethod);
+        JSONObject ap=new JSONObject().put("iface","ap0").put("ssid",apSsid).put("bssid",apBssid)
+            .put("channel",apChannel).put("security",apSecurity).put("clients",clients.length());
+        return new JSONObject().put("phase",phase).put("seconds",(SystemClock.elapsedRealtime()-started)/1000)
+            .put("temp",temp).put("upstream",upstream).put("ap",ap).put("clients",clients)
+            .put("stations",clients).put("events",events).put("upstream_active",upstreamActive)
+            .put("upstream_iface",staIface==null?"":staIface);
     }
     private static long totalBytes(ArrayList<File> files){long total=0;for(File f:files)total+=Math.max(0,f.length()-24);return total+24;}
     private static int totalPackets(ArrayList<File> files){int total=0;for(File f:files)total+=packets(f);return total;}

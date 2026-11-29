@@ -1,5 +1,7 @@
 package org.lambdaproject.lambda;
 
+import android.text.InputFilter;
+
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
@@ -69,6 +71,8 @@ final class ApUi {
      *  deep link or the ADB CLI), instead of offering only a new one. */
     /** Attach the notification deep link to its exact job, bypassing stale state. */
     void openLive(String id){jobId=id;jobTool="radio.ap";apSsid="";error="";screen="ap";showing=true;}
+    /** Open the AP flow as its own page, like the enhancer card. */
+    void openPage(){showing=true;a.navigate("ap");landing();}
     void landing(){showing=true;
         if(screen.equals("ap")||screen.equals("resume")||screen.equals("working")){render();return;}
         rpc("list",o(),r->{JSONArray jobs=r.optJSONArray("jobs");if(jobs==null)jobs=new JSONArray();
@@ -120,6 +124,11 @@ final class ApUi {
         e.setPadding(a.dp(14),a.dp(14),a.dp(14),a.dp(14));a.card(e,a.surface,10);
         a.content.addView(e,new LinearLayout.LayoutParams(-1,-2));a.space(a.content,10);return e;
     }
+    private android.widget.EditText newField(String hint,int max){
+        android.widget.EditText e=newField(hint);
+        e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});
+        return e;
+    }
     private void paintSecurity(){
         secRow.removeAllViews();
         String[] vals={"wpa2","wpa3","mixed"};String[] names={"WPA2","WPA3",t("MIXTO","MIXED")};
@@ -130,10 +139,10 @@ final class ApUi {
     }
     private void manual(){
         a.heading(t("AP personalizado","Custom AP"),t("Sin escanear. Contraseña vacía = red abierta; canal vacío = aleatorio.","No survey. Empty password = open network; empty channel = random."));
-        label("SSID");ssidField=newField(t("Nombre de la red","Network name"));
-        label(t("Contraseña","Password"));passField=newField(t("Vacía = red abierta","Empty = open network"));
+        label("SSID");ssidField=newField(t("Nombre de la red","Network name"),32);
+        label(t("Contraseña","Password"));passField=newField(t("Vacía = red abierta","Empty = open network"),63);
         label(t("Seguridad (solo con contraseña)","Security (password only)"));secRow=new LinearLayout(a);paintSecurity();a.content.addView(secRow,new LinearLayout.LayoutParams(-1,a.dp(42)));a.space(a.content,12);
-        label(t("Canal","Channel"));chField=newField(t("Vacío = aleatorio (1-13)","Empty = random (1-13)"));
+        label(t("Canal","Channel"));chField=newField(t("Vacío = aleatorio (1-13)","Empty = random (1-13)"),2);
         a.space(a.content,6);
         primary(t("Lanzar AP","Launch AP"),this::launchManual);
         secondary(t("Volver","Back"),()->{screen="choice";a.render();});

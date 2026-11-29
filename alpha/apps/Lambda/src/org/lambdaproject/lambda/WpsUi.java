@@ -55,18 +55,11 @@ final class WpsUi {
     void go(String next){screen=next;a.navigate("wps");}
     boolean back(){if(!a.isWps())return false;if(screen.equals("method"))go("networks");else a.navigate("category");return true;}
     void landing(){
-        a.heading("OneShot",t("Auditoría WPS","WPS assessment"));
-        illustration(false,130);
-        a.space(a.content,18);
-        a.content.addView(a.text(t("Pixie Dust, PIN, botón WPS o fuerza bruta por lotes. Sigue cada fase del intercambio.","Pixie Dust, PIN, WPS button or bounded brute-force batches. Follow every exchange stage."),16,false,a.secondary));
-        a.space(a.content,24);
-        button(t("Abrir OneShot","Open OneShot"),true,this::open);
-    }
-    void open(){
         id=a.getPreferences(0).getString("wps_last_job",null);
-        if(id==null){go("intro");return;}
+        if(id==null){main.post(()->go("intro"));return;}
         call("get",p("id",id),r->{JSONObject j=r.optJSONObject("job");if(j!=null&&active(j)){receipt=j;go("working");}else{id=null;receipt=null;go("intro");}});
     }
+    void open(){landing();}
     void openJob(String job){id=job;receipt=null;go("working");}
     boolean active(JSONObject j){return Arrays.asList("queued","running").contains(j.optString("state"));}
     TextView button(String label,boolean primary,Runnable action){

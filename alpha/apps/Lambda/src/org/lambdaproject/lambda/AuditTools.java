@@ -40,11 +40,14 @@ final class AuditTools {
             case "bluetooth.bonded":return bluetoothBonded();
             case "bluetooth.ble_scan":return bleScan();
             case "bluetooth.classic_scan":return classicScan();
+            case "bluetooth.scan_all":return scanAll();
             case "bluetooth.audit": {
                 JSONObject snap=core.snapshot(args,"bluetooth.ble_scan","bluetooth.classic_scan","bluetooth.bonded");
                 return AuditAnalysis.bluetooth(snap.getJSONObject("result")).put("snapshot_id",snap.getString("id"));
             }
             case "bluetooth.gatt":return gatt();
+            case "bluetooth.audit_target":return auditTarget();
+            case "bluetooth.write_probe":return writeProbe();
             case "usb.inventory":return usbInventory();
             case "usb.audit":return usbAudit();
             case "usb.watch":return usbWatch();
@@ -138,7 +141,11 @@ final class AuditTools {
                     JSONObject r=device(s.getDevice()).put("rssi_dbm",s.getRssi()).put("connectable",s.isConnectable()).put("last_seen_ms",System.currentTimeMillis());
                     ScanRecord rec=s.getScanRecord();if(rec!=null){if(rec.getDeviceName()!=null)r.put("name",rec.getDeviceName());
                         r.put("advertisement_hex",hex(rec.getBytes(),512)).put("tx_power_dbm",rec.getTxPowerLevel());JSONArray services=new JSONArray();if(rec.getServiceUuids()!=null)for(ParcelUuid id:rec.getServiceUuids())services.put(id.toString());r.put("service_uuids",services);
-                        JSONArray manufacturers=new JSONArray();for(int i=0;i<rec.getManufacturerSpecificData().size();i++)manufacturers.put(String.format(Locale.ROOT,"0x%04X",rec.getManufacturerSpecificData().keyAt(i)));r.put("manufacturer_ids",manufacturers);
+                        JSONArray manufacturers=new JSONArray();JSONObject manufacturerData=new JSONObject();android.util.SparseArray<byte[]> rawManufacturers=rec.getManufacturerSpecificData();
+                        for(int i=0;i<rawManufacturers.size();i++){String key=String.format(Locale.ROOT,"0x%04X",rawManufacturers.keyAt(i));manufacturers.put(key);manufacturerData.put(key,hex(rawManufacturers.valueAt(i),64));}
+                        r.put("manufacturer_ids",manufacturers).put("manufacturer_data",manufacturerData);
+                        JSONObject serviceData=new JSONObject();Map<ParcelUuid,byte[]> rawServices=rec.getServiceData();if(rawServices!=null)for(Map.Entry<ParcelUuid,byte[]> e:rawServices.entrySet())serviceData.put(e.getKey().toString(),hex(e.getValue(),64));
+                        r.put("service_data",serviceData);
                     }seen.put(address,r);}
                 }catch(Exception e){failure.compareAndSet(0,-1);}
             }
@@ -167,6 +174,38 @@ final class AuditTools {
         JSONArray rows;synchronized(seen){rows=new JSONArray(seen.values());}
         return new JSONObject().put("devices",rows).put("summary",rows.length()+" discoverable Classic devices").put("scope","Active Bluetooth discovery; not pairing or service enumeration.");
     }
+    /** BLE and Classic cannot run simultaneously; sequence both and merge by address. */
+    private JSONObject scanAll()throws Exception {
+        JSONObject ble=null,classic=null;String bleError=null,classicError=null;
+        try{ble=bleScan();}catch(Exception e){bleError=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();}
+        job.pause(1200);
+        try{classic=classicScan();}catch(Exception e){
+            classicError=e.getMessage()==null?e.getClass().getSimpleName():e.getMessage();
+            if(classicError.contains("discovery_busy")){job.pause(1500);try{classic=classicScan();classicError=null;}catch(Exception retry){classicError=retry.getMessage()==null?retry.getClass().getSimpleName():retry.getMessage();}}
+        }
+        if(ble==null&&classic==null)throw new IllegalStateException("scan_all_failed: "+(bleError!=null?bleError:classicError));
+        Map<String,JSONObject> merged=new LinkedHashMap<>();
+        mergeScan(merged,ble,"BLE");mergeScan(merged,classic,"Classic");
+        JSONArray devices=new JSONArray(merged.values());
+        return new JSONObject().put("devices",devices).put("summary",devices.length()+" dispositivos · BLE + Classic")
+            .put("ble_error",bleError).put("classic_error",classicError)
+            .put("scope","BLE scan followed by Classic discovery; Android cannot run both at the same time. No pairing, GATT access or writes.");
+    }
+    private void mergeScan(Map<String,JSONObject> merged,JSONObject result,String transport)throws Exception {
+        if(result==null)return;JSONArray devices=result.optJSONArray("devices");if(devices==null)return;
+        for(int i=0;i<devices.length();i++){
+            JSONObject d=new JSONObject(devices.getJSONObject(i).toString());String address=d.optString("address").toUpperCase(Locale.ROOT);
+            JSONObject old=merged.get(address);
+            if(old==null){d.put("transport",transport).put("ble",transport.equals("BLE")).put("classic",transport.equals("Classic"));merged.put(address,d);}
+            else{
+                old.put("transport",old.optBoolean("ble")||transport.equals("BLE")?"BLE+Classic":old.optString("transport"));
+                old.put("ble",old.optBoolean("ble")||transport.equals("BLE")).put("classic",old.optBoolean("classic")||transport.equals("Classic"));
+                if(old.optString("name").isEmpty()&&!d.optString("name").isEmpty())old.put("name",d.optString("name"));
+                if(d.has("class"))old.put("class",d.optInt("class"));
+                if(d.has("connectable"))old.put("connectable",d.optBoolean("connectable"));
+            }
+        }
+    }
     private JSONObject gatt()throws Exception {
         permission(Manifest.permission.BLUETOOTH_SCAN);BluetoothAdapter a=bt(true);
         JSONObject snap=core.snapshot(args,"bluetooth.ble_scan");String address=args.getString("address");boolean found=false;
@@ -189,6 +228,193 @@ final class AuditTools {
                 .put("scope","Connection and service discovery only. No characteristic values read, written or subscribed. Properties are not an authentication test.");
         }finally{g.disconnect();g.close();}
     }
+    /** Per-target audit: advertisement/SDP plus bounded GATT reads. It never writes or subscribes,
+     *  but Android may retry a protected read with authentication, so pairing is possible. */
+    private JSONObject auditTarget()throws Exception {
+        permission(Manifest.permission.BLUETOOTH_SCAN);BluetoothAdapter a=bt(true);
+        JSONObject snap=core.snapshot(args,"bluetooth.ble_scan","bluetooth.classic_scan","bluetooth.scan_all");
+        if(System.currentTimeMillis()-snap.getLong("created_ms")>300000)throw new IllegalArgumentException("snapshot_expired");
+        String address=args.getString("address");JSONObject target=null;JSONArray devices=snap.getJSONObject("result").getJSONArray("devices");
+        for(int i=0;i<devices.length();i++)if(address.equalsIgnoreCase(devices.getJSONObject(i).optString("address"))){target=devices.getJSONObject(i);break;}
+        if(target==null)throw new IllegalArgumentException("target_not_in_snapshot");
+        String scanTool=snap.getString("tool");boolean ble=scanTool.equals("bluetooth.ble_scan"),classic=scanTool.equals("bluetooth.classic_scan");
+        if(scanTool.equals("bluetooth.scan_all")){ble=target.optBoolean("ble")||target.optBoolean("connectable");classic=target.optBoolean("classic");}
+        BluetoothDevice dev=a.getRemoteDevice(address);
+        String name=target.optString("name");if(name.isEmpty())name=address;
+        JSONArray findings=new JSONArray(),checks=new JSONArray(),services=new JSONArray(),sdp=new JSONArray();
+        findings.put(AuditAnalysis.finding("info","target_summary",name,address+" · bond state "+target.optInt("bond_state",dev.getBondState())+" · "+(ble?"BLE scan":"Classic discovery")));
+        checks.put(new JSONObject().put("check","advertisement").put("status","done").put("detail",ble?"BLE advertisement/scan response":"Classic discovery record"));
+        JSONObject serviceData=target.optJSONObject("service_data");String fastPairModel="";
+        if(serviceData!=null){Iterator<String> keys=serviceData.keys();while(keys.hasNext()){String key=keys.next();String value=serviceData.optString(key,"");
+            if(key.toLowerCase(Locale.ROOT).contains("fe2c")&&value.length()>=6){fastPairModel=value.substring(0,6).toUpperCase(Locale.ROOT);findings.put(AuditAnalysis.finding("info","fast_pair_model",name,"Fast Pair service data · model "+fastPairModel+". Model IDs identify an accessory family; they do not prove a vulnerability."));}
+        }}
+        checks.put(new JSONObject().put("check","fast_pair").put("status",ble?(fastPairModel.isEmpty()?"not_present":"done"):"skipped").put("detail",ble?(fastPairModel.isEmpty()?"no 0xFE2C service data":"model "+fastPairModel):"BLE-only check"));
+        JSONObject manufacturerData=target.optJSONObject("manufacturer_data");
+        if(manufacturerData!=null&&manufacturerData.has("0x004C"))findings.put(AuditAnalysis.finding("info","apple_continuity",name,"Apple manufacturer data present ("+manufacturerData.optString("0x004C").length()/2+" bytes). Continuity exposes type/state; this is not an exploit."));
+        if(ble&&!target.optBoolean("connectable")){findings.put(AuditAnalysis.finding("info","not_connectable",name,"The advertisement is not connectable; only passive data was reviewed."));checks.put(new JSONObject().put("check","gatt").put("status","skipped").put("detail","not connectable"));}
+        if(ble&&target.optBoolean("connectable")){
+            JSONObject gatt=null;Exception gattError=null;
+            for(int attempt=0;attempt<3&&gatt==null;attempt++){
+                try{gatt=readGatt(dev,findings);}
+                catch(Exception e){
+                    gattError=e;String m=e.getMessage()==null?"":e.getMessage();
+                    if(attempt<2&&(m.equals("gatt_status_133")||m.equals("gatt_timeout")))job.pause(1500);
+                    else if(!m.equals("gatt_status_133")&&!m.equals("gatt_timeout")){throw e;}
+                }
+            }
+            if(gatt!=null){
+                services=gatt.getJSONArray("services");
+                if(gatt.optBoolean("pairing_possible"))findings.put(AuditAnalysis.finding("review","pairing_possible",name,"Android may have retried a protected read with authentication; check the bond state before trusting the result."));
+                checks.put(new JSONObject().put("check","gatt").put("status","done").put("detail",services.length()+" services · "+gatt.optInt("read_attempts")+" reads · "+gatt.optInt("read_success")+" succeeded · "+gatt.optInt("read_protected")+" protected · pairing_possible="+gatt.optBoolean("pairing_possible")));
+            }else{
+                String detail=gattError==null?"unknown":(gattError.getMessage()==null?gattError.getClass().getSimpleName():gattError.getMessage());
+                findings.put(AuditAnalysis.finding("info","gatt_unavailable",name,"GATT no respondió tras varios intentos: "+detail+". Se conserva el análisis de anuncio/SDP."));
+                checks.put(new JSONObject().put("check","gatt").put("status","unavailable").put("detail",detail));
+            }
+        }
+        if(classic){
+            JSONObject sres=sdpUuids(dev,target);sdp=sres.getJSONArray("uuids");Set<String> profiles=new LinkedHashSet<>();boolean hfp=false;
+            for(int i=0;i<sdp.length();i++){String p=profile(sdp.optString(i));if(p!=null&&profiles.add(p)){if(p.equals("HFP"))hfp=true;
+                String code=p.equals("HFP")?"hfp_profile_exposed":p.equals("HID")?"hid_profile_exposed":p.equals("OPP")?"opp_profile_exposed":p.equals("PBAP")?"pbap_profile_exposed":p.equals("MAP")?"map_profile_exposed":"classic_profile_exposed";
+                findings.put(AuditAnalysis.finding("review",code,name,"SDP advertises "+p+". Presence of a profile is not proof of weak authentication; no RFCOMM/OBEX/AT access was attempted."));
+            }}
+            if(!sres.optBoolean("received"))findings.put(AuditAnalysis.finding("info","sdp_unavailable",name,sres.optBoolean("cached")?"SDP did not answer; cached UUIDs were used.":"SDP did not answer before the timeout. The device may not accept an SDP connection."));
+            checks.put(new JSONObject().put("check","sdp").put("status",sdp.length()>0?"done":"unavailable").put("detail",sdp.length()+" UUIDs · "+profiles.size()+" profiles · started="+sres.optBoolean("started")+" · received="+sres.optBoolean("received")+" · cached="+sres.optBoolean("cached")));
+            checks.put(new JSONObject().put("check","hfp").put("status",hfp?"done":sres.optBoolean("received")?"not_present":"unavailable").put("detail",hfp?"HFP profile advertised":"no HFP profile detected"));
+        }
+        JSONArray vulnerabilities=VulnCatalog.fromFindings(findings);
+        return new JSONObject().put("target",target).put("address",address).put("name",name).put("source",scanTool.equals("bluetooth.scan_all")?(ble&&classic?"scan_all":ble?"ble_scan":"classic_scan"):scanTool.equals("bluetooth.ble_scan")?"ble_scan":"classic_scan")
+            .put("services",services).put("sdp_uuids",sdp).put("checks",checks).put("findings",findings).put("vulnerabilities",vulnerabilities)
+            .put("summary",vulnerabilities.length()+" superficies · "+findings.length()+" observaciones · "+services.length()+" GATT services")
+            .put("scope","Audit without writes or subscriptions. GATT reads are attempted only on readable characteristics, but Android can retry a protected read with authentication and trigger pairing; the audit stops reading after the first auth failure. A readable value without a prior bond is an exposure, not proof of an exploit. SDP/profile presence is not authentication testing.");
+    }
+    /** One explicit 0x00 write to a writable characteristic, no retries or fuzzing. */
+    private JSONObject writeProbe()throws Exception {
+        permission(Manifest.permission.BLUETOOTH_SCAN);BluetoothAdapter a=bt(true);
+        JSONObject snap=core.snapshot(args,"bluetooth.ble_scan");
+        if(System.currentTimeMillis()-snap.getLong("created_ms")>300000)throw new IllegalArgumentException("snapshot_expired");
+        String address=args.getString("address"),wanted=args.getString("characteristic_uuid");
+        boolean target=false;JSONArray devices=snap.getJSONObject("result").getJSONArray("devices");
+        for(int i=0;i<devices.length();i++){JSONObject d=devices.getJSONObject(i);if(address.equalsIgnoreCase(d.optString("address"))&&d.optBoolean("connectable")){target=true;break;}}
+        if(!target)throw new IllegalArgumentException("target_not_connectable_in_snapshot");
+        BluetoothDevice dev=a.getRemoteDevice(address);int bondBefore=dev.getBondState();
+        CountDownLatch done=new CountDownLatch(1);AtomicInteger status=new AtomicInteger(-1);
+        BluetoothGattCallback cb=new BluetoothGattCallback(){
+            public void onConnectionStateChange(BluetoothGatt g,int s,int state){
+                if(s!=BluetoothGatt.GATT_SUCCESS){status.set(s);done.countDown();return;}
+                if(state==BluetoothProfile.STATE_CONNECTED){if(!g.discoverServices()){status.set(-2);done.countDown();}}
+                else if(state==BluetoothProfile.STATE_DISCONNECTED&&done.getCount()>0){status.set(-5);done.countDown();}
+            }
+            public void onServicesDiscovered(BluetoothGatt g,int s){
+                if(s!=BluetoothGatt.GATT_SUCCESS){status.set(s);done.countDown();return;}
+                BluetoothGattCharacteristic found=null;
+                for(BluetoothGattService service:g.getServices())for(BluetoothGattCharacteristic ch:service.getCharacteristics())if(ch.getUuid().toString().equalsIgnoreCase(wanted)){found=ch;break;}
+                if(found==null){status.set(-6);done.countDown();return;}
+                int props=found.getProperties();
+                if((props&BluetoothGattCharacteristic.PROPERTY_WRITE)==0&&(props&BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)==0){status.set(-7);done.countDown();return;}
+                found.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);found.setValue(new byte[]{0});
+                if(!g.writeCharacteristic(found)){status.set(-3);done.countDown();return;}
+            }
+            public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic ch,int s){status.set(s);done.countDown();}
+        };
+        BluetoothGatt g=dev.connectGatt(c,false,cb,BluetoothDevice.TRANSPORT_LE);if(g==null)throw new IllegalStateException("gatt_connect_failed");
+        try{
+            await(done,20);if(done.getCount()!=0)throw new IllegalStateException("write_timeout");
+            int s=status.get();
+            if(s==-6)throw new IllegalArgumentException("characteristic_not_found");
+            if(s==-7)throw new IllegalArgumentException("characteristic_not_writable");
+            if(s<0)throw new IllegalStateException("write_probe_"+s);
+            int bondAfter=dev.getBondState();boolean pairing=s==5||s==8||s==15||s==137||bondAfter!=bondBefore;
+            return new JSONObject().put("address",address).put("characteristic_uuid",wanted).put("write_status",s).put("bytes",1)
+                .put("pairing_possible",pairing).put("bond_before",bondBefore).put("bond_after",bondAfter)
+                .put("summary",s==0?"Writable characteristic accepted one 0x00 byte":"Write returned status "+s)
+                .put("scope","One 0x00 write, no retries, fuzzing or notifications. Acceptance is an exposure; it does not prove the device acted on the value.");
+        }finally{g.disconnect();g.close();}
+    }
+    private JSONObject readGatt(BluetoothDevice dev,JSONArray findings)throws Exception {
+        CountDownLatch discovered=new CountDownLatch(1);AtomicInteger status=new AtomicInteger(-1);
+        final java.util.concurrent.atomic.AtomicReference<List<BluetoothGattService>> holder=new java.util.concurrent.atomic.AtomicReference<>();
+        final CountDownLatch[] readLatch={null};final int[] readStatus={0};final byte[][] readValue={null};
+        BluetoothGattCallback cb=new BluetoothGattCallback(){
+            private void complete(int s,byte[] v){CountDownLatch l=readLatch[0];if(l!=null&&l.getCount()>0){readStatus[0]=s;readValue[0]=v;l.countDown();}}
+            public void onConnectionStateChange(BluetoothGatt g,int s,int state){
+                if(s!=BluetoothGatt.GATT_SUCCESS){status.set(s);discovered.countDown();return;}
+                if(state==BluetoothProfile.STATE_CONNECTED){if(!g.discoverServices()){status.set(-2);discovered.countDown();}}
+                else if(state==BluetoothProfile.STATE_DISCONNECTED&&discovered.getCount()>0){status.set(-5);discovered.countDown();}
+            }
+            public void onServicesDiscovered(BluetoothGatt g,int s){status.set(s);holder.set(g.getServices());discovered.countDown();}
+            public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic ch,int s){complete(s,ch.getValue());}
+            public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic ch,byte[] value,int s){complete(s,value);}
+        };
+        BluetoothGatt g=dev.connectGatt(c,false,cb,BluetoothDevice.TRANSPORT_LE);if(g==null)throw new IllegalStateException("gatt_connect_failed");
+        int attempts=0,success=0,protectedReads=0,writableReported=0,bondBefore=dev.getBondState();boolean authFailed=false;
+        try{
+            await(discovered,20);if(discovered.getCount()!=0)throw new IllegalStateException("gatt_timeout");
+            if(status.get()!=BluetoothGatt.GATT_SUCCESS)throw new IllegalStateException("gatt_status_"+status.get());
+            List<BluetoothGattService> all=holder.get();JSONArray services=new JSONArray();
+            if(all!=null)for(BluetoothGattService service:all){
+                if(authFailed)break;
+                String su=service.getUuid().toString().toLowerCase(Locale.ROOT);
+                if(su.startsWith("f000ffc0")||su.startsWith("00001530")||su.startsWith("0000fe59"))
+                    findings.put(AuditAnalysis.finding("review","firmware_update_service",service.getUuid().toString(),"Firmware update service (TI OAD/Nordic DFU) advertised. Writable characteristics were not tested; treat unauthenticated update channels as sensitive."));
+                JSONArray chars=new JSONArray();
+                for(BluetoothGattCharacteristic ch:service.getCharacteristics()){
+                    int props=ch.getProperties();JSONObject cj=new JSONObject().put("uuid",ch.getUuid().toString()).put("properties",props);
+                    if((props&BluetoothGattCharacteristic.PROPERTY_WRITE)!=0||(props&BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0){
+                        if(writableReported<8){writableReported++;findings.put(AuditAnalysis.finding("review","gatt_writable_characteristic",ch.getUuid().toString(),"Writable characteristic advertised. No write was attempted; confirm the device intends unauthenticated writes."));}
+                    }
+                    if(!authFailed&&(props&BluetoothGattCharacteristic.PROPERTY_READ)!=0&&attempts<16){
+                        attempts++;readLatch[0]=new CountDownLatch(1);readStatus[0]=-99;readValue[0]=null;
+                        if(!g.readCharacteristic(ch))readStatus[0]=-98;
+                        else{await(readLatch[0],2);if(readLatch[0].getCount()!=0)readStatus[0]=-4;}
+                        int rs=readStatus[0];int bytes=readValue[0]==null?0:readValue[0].length;
+                        cj.put("read_status",rs).put("read_bytes",bytes);
+                        if(rs==BluetoothGatt.GATT_SUCCESS){success++;
+                            findings.put(AuditAnalysis.finding(dev.getBondState()==BluetoothDevice.BOND_BONDED?"info":"exposed","gatt_read_without_auth",ch.getUuid().toString(),
+                                (dev.getBondState()==BluetoothDevice.BOND_BONDED?"Read succeeded on a bonded device":"Read succeeded without bonding")+" · "+bytes+" bytes. Verify this access is intended."));
+                        }else if(rs==5||rs==8||rs==15){protectedReads++;authFailed=true;findings.put(AuditAnalysis.finding("info","gatt_read_protected",ch.getUuid().toString(),"Read rejected with status "+rs+" (authentication/encryption/authorization required). Further reads stopped; Android may have retried with authentication, so pairing is possible."));}
+                        else if(rs==-4)findings.put(AuditAnalysis.finding("review","gatt_read_timeout",ch.getUuid().toString(),"Read timed out; the characteristic may require pairing or the device stopped responding."));
+                    }
+                    chars.put(cj);
+                }
+                services.put(new JSONObject().put("uuid",service.getUuid().toString()).put("characteristics",chars));
+            }
+            int bondAfter=dev.getBondState();boolean bondChanged=bondAfter!=bondBefore;
+            if(bondChanged)findings.put(AuditAnalysis.finding("review","pairing_state_changed",dev.getAddress(),"Bond state changed "+bondBefore+" → "+bondAfter+" during the audit. Do not treat the result as an unpaired observation."));
+            return new JSONObject().put("services",services).put("read_attempts",attempts).put("read_success",success).put("read_protected",protectedReads)
+                .put("pairing_possible",authFailed||bondChanged).put("bond_before",bondBefore).put("bond_after",bondAfter);
+        }finally{g.disconnect();g.close();}
+    }
+    private JSONObject sdpUuids(BluetoothDevice dev,JSONObject target)throws Exception {
+        BluetoothAdapter adapter=bt(false);if(adapter.isDiscovering()){adapter.cancelDiscovery();job.pause(1500);}
+        JSONArray out=new JSONArray(),liveCached=new JSONArray();CountDownLatch done=new CountDownLatch(1);boolean[] received={false};
+        ParcelUuid[] current=dev.getUuids();if(current!=null)for(ParcelUuid p:current)liveCached.put(p.toString());
+        BroadcastReceiver receiver=new BroadcastReceiver(){public void onReceive(Context ctx,Intent i){try{
+            BluetoothDevice d=i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE,BluetoothDevice.class);
+            if(d==null||!dev.getAddress().equalsIgnoreCase(d.getAddress()))return;
+            ParcelUuid[] uuids=(ParcelUuid[])i.getParcelableArrayExtra(BluetoothDevice.EXTRA_UUID);
+            if(uuids!=null){for(ParcelUuid p:uuids)out.put(p.toString());received[0]=true;}done.countDown();
+        }catch(Exception ignored){}}};
+        c.registerReceiver(receiver,new IntentFilter(BluetoothDevice.ACTION_UUID),Context.RECEIVER_EXPORTED);
+        boolean started=false;
+        try{started=dev.fetchUuidsWithSdp();if(started)await(done,20);}
+        finally{c.unregisterReceiver(receiver);}
+        boolean cached=false;JSONArray uuids=out;
+        if(!received[0]){
+            if(liveCached.length()>0){uuids=liveCached;cached=true;}
+            else{JSONArray fallback=target.optJSONArray("cached_uuids");if(fallback!=null&&fallback.length()>0){uuids=fallback;cached=true;}}
+        }
+        return new JSONObject().put("uuids",uuids).put("started",started).put("received",received[0]).put("cached",cached);
+    }
+    private static String profile(String uuid){String u=uuid==null?"":uuid.toLowerCase(Locale.ROOT);
+        if(u.startsWith("00001124")||u.startsWith("00001812"))return "HID";
+        if(u.startsWith("00001105"))return "OPP";
+        if(u.startsWith("0000112f")||u.startsWith("00001130"))return "PBAP";
+        if(u.startsWith("00001132")||u.startsWith("00001133"))return "MAP";
+        if(u.startsWith("00001115")||u.startsWith("00001116"))return "PAN";
+        if(u.startsWith("0000111e")||u.startsWith("0000111f"))return "HFP";
+        if(u.startsWith("0000110a")||u.startsWith("0000110b"))return "A2DP";
+        return null;}
     private UsbManager usb(){return c.getSystemService(UsbManager.class);}
     private JSONObject usbDevice(UsbDevice d)throws Exception {
         JSONObject r=new JSONObject().put("device",d.getDeviceName()).put("name",d.getProductName()).put("vendor_id",d.getVendorId()).put("product_id",d.getProductId())

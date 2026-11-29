@@ -9,8 +9,8 @@
     },
     {
       "path": "alpha/apps/Lambda/AndroidManifest.xml",
-      "bytes": 4880,
-      "sha256": "4477fafd6568aaf6070093c3e98a3c2b812f5d4cbe8ea3d9a4fdd6e887cc9acf"
+      "bytes": 4958,
+      "sha256": "3f0946bb270b25a5e5802bda6e92a0112925c2fcfb1a27f7415c2219d56336fe"
     },
     {
       "path": "alpha/apps/Lambda/HANDSHAKE-DESIGN.md",
@@ -144,8 +144,8 @@
     },
     {
       "path": "alpha/apps/Lambda/README.md",
-      "bytes": 14161,
-      "sha256": "c5ab1c05824628f2add1ebfd5655f37c8ebf090357a3cad3388d535dd255e0a0"
+      "bytes": 14910,
+      "sha256": "1391617b024a54fd735613508de8e728cdf065ee0ae4bc6965304feef29a6717"
     },
     {
       "path": "alpha/apps/Lambda/res/drawable/ic_core.xml",
@@ -199,8 +199,8 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/ApUi.java",
-      "bytes": 40054,
-      "sha256": "a8fdc0d77e011447eb8bb80245233b2453cf996f81d62fae92bb5cd3ae94876f"
+      "bytes": 40444,
+      "sha256": "7b449167efd1c06de9dd7d0a3b5fc24aeec5493a2445d0b97d7454e9459b9539"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/AuditAnalysis.java",
@@ -209,13 +209,33 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/AuditTools.java",
-      "bytes": 24946,
-      "sha256": "b85365174247db5efbb26b26634174e7b7edefde74824459cd01dff01b107001"
+      "bytes": 48043,
+      "sha256": "67756daa054193d81946fcad39610ba98b64ebb3ed301b1da21bc1451283c3e8"
+    },
+    {
+      "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/BadBle.java",
+      "bytes": 12929,
+      "sha256": "3b189e5d08b3e2d0d946d33a7cc71ec120c768d5e1116ae40269bf0fa8b19f20"
+    },
+    {
+      "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/BadBleUi.java",
+      "bytes": 12238,
+      "sha256": "53b3576b9e48d90e2edd2bf00e63cfa3b04c99d109e0f7761de8ecd3de1ef654"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/BenchmarkUi.java",
       "bytes": 21289,
       "sha256": "6622a145691ffe7fc6bcdef55e8e6cdd161164a71f4c640a32b5555fb8250e07"
+    },
+    {
+      "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/BleSpamJob.java",
+      "bytes": 36563,
+      "sha256": "dcb949cf89a15ef26552d18b0e5f59cb3c190699fa196c2df8718353e9369104"
+    },
+    {
+      "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/BleSpamUi.java",
+      "bytes": 38066,
+      "sha256": "885c60c0ab3e8c10002e8a10bc1bc41fa993e8becb172f7c08d0c4ef3f0db846"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/ConsentActivity.java",
@@ -239,8 +259,8 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreEngine.java",
-      "bytes": 48528,
-      "sha256": "30856a2e4f4907c2e8f25ef5954950e26b662e379afd622b5f71f0a33a0cc6a8"
+      "bytes": 63972,
+      "sha256": "a6bd7c84b76bcbdf312731d22e5d4aa366348e404740d08c7117acf5e6ff4967"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreProvider.java",
@@ -249,8 +269,8 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreService.java",
-      "bytes": 11757,
-      "sha256": "e34988647c6442b1fc504ca65a67e69a57ae2fa397e9bdb10fd47c7a80e7d976"
+      "bytes": 11838,
+      "sha256": "41bc6f09f18def0b176d3e064145ecf233c870fe9fc67c5bce6f2560d1a696ba"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CrackBenchmark.java",
@@ -273,14 +293,19 @@
       "sha256": "84ea2cb5a8e3b2733d479e2ad3452adf684297211aadf133a52474ebace95179"
     },
     {
+      "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/EnhancerUi.java",
+      "bytes": 32116,
+      "sha256": "1411ec7d3b240855ff39a487ee31b2554f0035662a85c6a1bf50383c7dc6e1f3"
+    },
+    {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/Glyph.java",
       "bytes": 4831,
       "sha256": "60e963a127db9c31bf06c735233d000e88b58459208ac4e2d988e1c4fa4c00c1"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/HandshakeUi.java",
-      "bytes": 35280,
-      "sha256": "4a5b317a7fd7624d8a8ad2498eececce4c20a2409d1e5b419250f71959e6546e"
+      "bytes": 36172,
+      "sha256": "056e6b99f9c11ef1b71f70d7b98bf62c488745cab5993cefa78051344bbfe088"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/HardwareSnapshot.java",
@@ -334,18 +359,18 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/MainActivity.java",
-      "bytes": 34067,
-      "sha256": "ce6a278334d1feae07cbd5fef2d185aae24d841687f8dce6b71927f6a14ede15"
+      "bytes": 44617,
+      "sha256": "be8cc281c1b83b3962424e7843474a71acc992a7e518237121642f2bcfcca603"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/OperatorUi.java",
-      "bytes": 34321,
-      "sha256": "40925b61bd47c90bcb3a93fde8ead67ec3c29f2b099574c8872704be3578d8b8"
+      "bytes": 46286,
+      "sha256": "a3071ba05068dc0ee7a410fc0bf350cee18969dbdb13f4f2d8cd550063667fea"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/RadioBridge.java",
-      "bytes": 8433,
-      "sha256": "981a289e42137423049599f750dd00cbbfd8350b11b1960f335017afe5dc2437"
+      "bytes": 8472,
+      "sha256": "7785a10b3b68f92fd78696d3b054213ad95231fa9e92e39dc61f96d0974bd85f"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/RadioIllustration.java",
@@ -354,13 +379,18 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/RadioWarden.java",
-      "bytes": 89613,
-      "sha256": "970984f6fbd56aa79b7163ba297f5e72065f605969346e54153ced2efcf7bbdc"
+      "bytes": 131788,
+      "sha256": "82a7a7035f47f0c0c006a405439cfff7565f80ee18f552ef5e70ed9fd430eeb2"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/VerifiedWifiUi.java",
       "bytes": 4545,
       "sha256": "2677eecbac6ff2e38ac50ab5cfa7ba51f433c122c559668644025c7f7e0f2c84"
+    },
+    {
+      "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/VulnCatalog.java",
+      "bytes": 5332,
+      "sha256": "d6cece7279fb128d4cec2f2627303caac44d88ccf4b19e67ca12b8cbd50ab4dc"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/WifiFrames.java",
@@ -379,8 +409,8 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/WpsUi.java",
-      "bytes": 24504,
-      "sha256": "db67ac9beef663f8e8f1d8e3af2b4cdf670037e0968b11faf521d50c9970bcde"
+      "bytes": 24055,
+      "sha256": "884a3b8af23619f367f883e92e80f087b9bdb4775ad70188c08cbbef74ed133d"
     },
     {
       "path": "alpha/apps/Lambda/THIRD_PARTY_RADIO.md",
@@ -1581,6 +1611,46 @@
       "path": "alpha/config/wslconfig.builder",
       "bytes": 259,
       "sha256": "95d57ae5c3d4ff68daf734eaa18cd327e7437b7d488ba9291310382c30ca80fa"
+    },
+    {
+      "path": "alpha/docs/bluetooth-badble-2026-11-29.md",
+      "bytes": 2313,
+      "sha256": "de91f63b1e7765c83bf0af297e1c93127b77be59f0f84e811037eb6f0b3f0b20"
+    },
+    {
+      "path": "alpha/docs/bluetooth-bluez-sdp-2026-11-29.md",
+      "bytes": 1838,
+      "sha256": "c724e98b905fe26c5e79bc3e99b3d602629f3804a75addff315e18c98ab53455"
+    },
+    {
+      "path": "alpha/docs/bluetooth-name-spam-2026-11-29.md",
+      "bytes": 3092,
+      "sha256": "d43729aad22957c507ea6c7b1562097bbcbd26765312dac00ff4c37263d917a0"
+    },
+    {
+      "path": "alpha/docs/bluetooth-spam-2026-11-28.md",
+      "bytes": 12073,
+      "sha256": "e17db22c672865ff54386698a215a6050d35d00b07db2caf09bb40aecf2d455b"
+    },
+    {
+      "path": "alpha/docs/bluetooth-vulnerability-research-2026-11-28.md",
+      "bytes": 12862,
+      "sha256": "405bcc916640d7bab166c2b64a40a1d0e43242ecaf74bd22c939f3e8378d1dff"
+    },
+    {
+      "path": "alpha/docs/bluetooth-vulnerability-scanner-2026-11-29.md",
+      "bytes": 3382,
+      "sha256": "80c224827aff3623ad658bb51dc37a84ee679c94b0a42545d71a81ff23fd7701"
+    },
+    {
+      "path": "alpha/docs/bluetooth-vulnerability-test-2026-11-28.md",
+      "bytes": 4374,
+      "sha256": "8932acdf441116cd0e0922c70ae07a7a87c993c962b7d570df1806c86a9da19e"
+    },
+    {
+      "path": "alpha/docs/bluetooth-write-probe-2026-11-29.md",
+      "bytes": 1773,
+      "sha256": "7ab30188afe70674bf24220d99a94ac47a196fb2957b9f70e255e77ecf8b8597"
     },
     {
       "path": "alpha/docs/cracking-benchmark-third-party.md",

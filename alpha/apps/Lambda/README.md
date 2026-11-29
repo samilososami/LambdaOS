@@ -106,11 +106,15 @@ in effect and cached results are identified as such.
 | `wifi.link` | none | Existing link RSSI, link speed, IP, DNS, routes, validation state |
 | `wifi.signal` | optional `seconds` | RSSI samples; stops if connected BSSID changes |
 | `bluetooth.status` | none | Native adapter/PHY capabilities |
+| `bluetooth.scan_all` | optional `seconds` | BLE scan followed by Classic discovery; results merged by address, no pairing/GATT |
 | `bluetooth.ble_scan` | optional `seconds` | Bounded discovery of advertisements, UUIDs, manufacturer IDs, RSSI |
 | `bluetooth.classic_scan` | optional `seconds` | Active discovery, without pairing |
 | `bluetooth.bonded` | none | Local bonds and cached UUIDs |
 | `bluetooth.audit` | `snapshot_id` | Observed name/connectability exposure, not vulnerability detection |
 | `bluetooth.gatt` | `snapshot_id`, `address` | Connect to an explicitly selected, connectable device; enumerate services only |
+| `bluetooth.audit_target` | `snapshot_id`, `address`, `authorized` | Per-target audit: advertisements/SDP plus bounded reads of readable GATT characteristics; no writes or subscriptions, but a protected read may trigger Android pairing |
+| `bluetooth.sdp` | `snapshot_id`, `address`, `authorized` | Read-only Classic SDP through the external BT500/hci0 with the fixed `sdptool`; no pairing, RFCOMM or writes |
+| `bluetooth.write_probe` | `snapshot_id`, `address`, `characteristic_uuid`, `authorized` | One 0x00 write to a writable BLE characteristic; no retries or fuzzing; exposes unauthenticated write acceptance |
 | `usb.inventory` | none | Host-mode peripherals, VID/PID, classes, interfaces and endpoints |
 | `usb.audit` | none | HID/storage/composite classes and the local ADB setting |
 | `usb.watch` | optional `seconds` | Attach/detach events plus before/after inventory |

@@ -58,7 +58,7 @@ public final class CoreService extends Service {
             int count=Math.max(1,active.optInt("count",1));
             text=label+(detail.isEmpty()?"":" · "+detail)+(count>1?" · "+count+" tareas":"");
             if("system.desktop".equals(tool))openIntent.setClass(this,LexActivity.class);
-            else openIntent.putExtra("open","radio.ap".equals(tool)?"ap":"sessions").putExtra("job",id);
+            else openIntent.putExtra("open","radio.ap".equals(tool)?"ap":"radio.enhancer".equals(tool)?"enhancer":"bluetooth.spam".equals(tool)?"blespam":"sessions").putExtra("job",id);
             int code=id.hashCode()&0x7fffffff;
             PendingIntent stop=PendingIntent.getService(this,100+code,
                 new Intent(this,CoreService.class).setAction("cancel").putExtra("job",id),

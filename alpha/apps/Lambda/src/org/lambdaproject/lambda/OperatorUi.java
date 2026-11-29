@@ -59,7 +59,7 @@ final class OperatorUi {
     void permissionsResult(int code){if(code!=82)return;if(pendingTool!=null){String tool=pendingTool;JSONObject args=pendingArgs;pendingTool=null;run(tool,args,false);}else a.render();}
     private boolean authorized(String tool){
         if(tool.startsWith("wifi."))return a.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED;
-        if(tool.startsWith("bluetooth."))return a.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN)==PackageManager.PERMISSION_GRANTED&&a.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED;
+        if(tool.startsWith("bluetooth."))return a.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN)==PackageManager.PERMISSION_GRANTED&&a.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED&&(!tool.equals("bluetooth.spam")||a.checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE)==PackageManager.PERMISSION_GRANTED);
         return true;
     }
     private void run(String tool,JSONObject args){run(tool,args,true);}
@@ -70,36 +70,29 @@ final class OperatorUi {
         submitting=true;
         call("submit",req,r->{submitting=false;if(!r.optBoolean("ok")){a.notice(r.optString("detail"));return;}id=r.getJSONObject("job").getString("id");a.getPreferences(0).edit().putString("last_core_job",id).apply();a.navigate("job");});
     }
-    private void analyze(String tool,String... sources){
-        call("list",obj(),r->{JSONArray jobs=r.optJSONArray("jobs");if(jobs!=null)for(int i=0;i<jobs.length();i++){
-            JSONObject j=jobs.getJSONObject(i);if(Arrays.asList(sources).contains(j.optString("tool"))&&Arrays.asList("completed","partial").contains(j.optString("state"))){run(tool,params("snapshot_id",j.getString("id")));return;}}
-            a.notice(t("Primero realiza un escaneo. El análisis usa ese resultado guardado.","Run a scan first. Analysis uses that saved snapshot."));});
-    }
     void category(int category){
         String[] titles={"Wi-Fi","Bluetooth","USB"};
         String[] desc={t("Redes, señal y configuración de seguridad.","Networks, signal and security configuration."),t("Dispositivos cercanos y servicios anunciados.","Nearby devices and advertised services."),t("Accesorios, interfaces y superficie USB.","Accessories, interfaces and USB exposure.")};
-        if(category==0){if(a.handshake.category())return;}else a.heading(titles[category],desc[category]);
-        TextView tag=a.text(t("AUDITORÍA LOCAL", "LOCAL AUDIT"),11,true,a.secondary);tag.setLetterSpacing(.13f);a.content.addView(tag);a.space(a.content,16);
-        if(category==0){
-            action(t("Escanear redes","Scan networks"),t("SSID · cifrado · canal · potencia","SSID · security · channel · signal"),0,true,()->run("wifi.scan",obj()));
-            action(t("Auditar seguridad","Audit security"),t("Abiertas, WEP, WPA, TKIP y WPS","Open, WEP, WPA, TKIP and WPS"),0,false,()->analyze("wifi.audit","wifi.scan","wifi.cached"));
-            action(t("Mapa de canales","Channel map"),t("Distribución de los puntos de acceso","Access-point distribution"),5,false,()->analyze("wifi.channels","wifi.scan","wifi.cached"));
-            action(t("Mi conexión","My connection"),t("Direcciones · DNS · rutas · enlace","Addresses · DNS · routes · link"),4,false,()->run("wifi.link",obj()));
-            action(t("Monitor de señal","Signal monitor"),t("Muestreo de tu conexión durante 12 s","Sample your connection for 12 s"),0,false,()->run("wifi.signal",params("seconds",12)));
-            action(t("Últimos resultados Android","Android scan cache"),t("Sin solicitar otro escaneo","Without requesting another scan"),8,false,()->run("wifi.cached",obj()));
-        }else if(category==1){
-            action(t("Explorar Bluetooth LE","Explore Bluetooth LE"),t("Anuncios BLE · 12 segundos","BLE advertisements · 12 seconds"),1,true,()->run("bluetooth.ble_scan",params("seconds",12)));
-            action(t("Buscar Bluetooth Classic","Discover Bluetooth Classic"),t("Dispositivos visibles · 15 segundos","Discoverable devices · 15 seconds"),1,false,()->run("bluetooth.classic_scan",params("seconds",15)));
-            action(t("Auditar descubrimiento","Audit discovery"),t("Exposición de nombres y conectividad","Name and connection exposure"),4,false,()->analyze("bluetooth.audit","bluetooth.ble_scan","bluetooth.classic_scan","bluetooth.bonded"));
-            action(t("Dispositivos vinculados","Paired devices"),t("Vínculos y UUID guardados","Bonds and cached UUIDs"),1,false,()->run("bluetooth.bonded",obj()));
-            action(t("Estado del adaptador","Adapter status"),t("PHY · Bluetooth LE · capacidades","PHY · Bluetooth LE · capabilities"),6,false,()->run("bluetooth.status",obj()));
-        }else{
-            action(t("Inspeccionar USB","Inspect USB"),t("VID/PID · interfaces · endpoints","VID/PID · interfaces · endpoints"),2,true,()->run("usb.inventory",obj()));
-            action(t("Auditar superficie USB","Audit USB exposure"),t("HID · almacenamiento · dispositivos compuestos","HID · storage · composite devices"),4,false,()->run("usb.audit",obj()));
-            action(t("Observar conexiones","Watch connections"),t("Conexiones y desconexiones · 15 segundos","Attach and detach events · 15 seconds"),2,false,()->run("usb.watch",params("seconds",15)));
-            action(t("Capacidades del sistema","System capabilities"),t("Kernel · interfaces · hardware detectado","Kernel · interfaces · detected hardware"),6,false,()->run("system.capabilities",obj()));
-            a.space(a.content,12);a.content.addView(a.text(t("Conecta el accesorio mediante un adaptador USB-C OTG. El cable del PC no aparece como un periférico.","Connect an accessory through USB-C OTG. The PC cable is not a host-mode peripheral."),14,false,a.secondary));
+        if(category==0){a.handshake.category();return;}
+        a.heading(titles[category],desc[category]);
+        if(category==1){
+            LinearLayout filters=new LinearLayout(a);
+            TextView todo=a.text(t("Todo","All"),14,true,a.background);todo.setGravity(Gravity.CENTER);todo.setSelected(true);a.card(todo,a.foreground,26);
+            filters.addView(todo,new LinearLayout.LayoutParams(0,a.dp(48),1));
+            a.content.addView(filters);a.space(a.content,24);
+            action(t("Escaneo rápido","Quick scan"),t("Escanear BLE y Classic, elegir un dispositivo autorizado y ejecutar todas las comprobaciones no destructivas","Scan BLE and Classic, pick an authorized device and run all non-destructive checks"),1,true,()->run("bluetooth.scan_all",params("seconds",8)));
+            action("Bluetooth Classic",t("Descubre equipos visibles y audita sus servicios SDP","Discover visible devices and audit their SDP services"),1,false,()->run("bluetooth.classic_scan",params("seconds",15)));
+            action("BadBLE",t("Teclado HID por Bluetooth para un host autorizado (DuckyScript)","Bluetooth HID keyboard for an authorized host (DuckyScript)"),1,false,()->a.badble.landing());
+            action(t("Bluetooth spam","Bluetooth spam"),t("Anuncios BLE de prueba · perfiles y duración","Test BLE advertisements · profiles and duration"),1,false,()->a.blespam.landingSpam());
+            action("Bluetooth Flood",t("Anuncia un nombre elegido como tantas identidades BLE falsas como permita el controlador","Broadcasts a chosen name under as many fake BLE identities as the controller allows"),1,false,()->a.blespam.landingFlood());
+            return;
         }
+        TextView tag=a.text(t("AUDITORÍA LOCAL", "LOCAL AUDIT"),11,true,a.secondary);tag.setLetterSpacing(.13f);a.content.addView(tag);a.space(a.content,16);
+        action(t("Inspeccionar USB","Inspect USB"),t("VID/PID · interfaces · endpoints","VID/PID · interfaces · endpoints"),2,true,()->run("usb.inventory",obj()));
+        action(t("Auditar superficie USB","Audit USB exposure"),t("HID · almacenamiento · dispositivos compuestos","HID · storage · composite devices"),4,false,()->run("usb.audit",obj()));
+        action(t("Observar conexiones","Watch connections"),t("Conexiones y desconexiones · 15 segundos","Attach and detach events · 15 seconds"),2,false,()->run("usb.watch",params("seconds",15)));
+        action(t("Capacidades del sistema","System capabilities"),t("Kernel · interfaces · hardware detectado","Kernel · interfaces · detected hardware"),6,false,()->run("system.capabilities",obj()));
+        a.space(a.content,12);a.content.addView(a.text(t("Conecta el accesorio mediante un adaptador USB-C OTG. El cable del PC no aparece como un periférico.","Connect an accessory through USB-C OTG. The PC cable is not a host-mode peripheral."),14,false,a.secondary));
         a.space(a.content,16);
         a.content.addView(a.text(t("Las tareas siguen activas al salir de esta pantalla. Puedes detenerlas desde Sesiones.","Tasks continue when you leave this screen. Stop them from Sessions."),13,false,a.secondary));
     }
@@ -124,9 +117,9 @@ final class OperatorUi {
         case "benchmark.wpa":return "Cracking speed test · WPA/PMKID";
         case "crack.wpa":return "Cracking · WPA";
         case "wifi.connect_verified":return t("Conexión Wi-Fi","Wi-Fi connection");
-        case "radio.scan":return t("Exploración en modo monitor","Monitor survey");case "radio.capture":return "Handshake capture";case "radio.deauth":return "Deauth";case "radio.release":return t("Restauración de antena","Adapter restoration");
+        case "radio.enhancer":return "WiFi enhancer";case "radio.scan":return t("Exploración en modo monitor","Monitor survey");case "radio.capture":return "Handshake capture";case "radio.deauth":return "Deauth";case "radio.release":return t("Restauración de antena","Adapter restoration");
         case "wifi.scan":return t("Redes cercanas","Nearby networks");case "wifi.cached":return t("Redes en caché","Cached networks");case "wifi.audit":return t("Seguridad Wi-Fi","Wi-Fi security");case "wifi.channels":return t("Mapa de canales","Channel map");case "wifi.link":return t("Mi conexión","My connection");case "wifi.signal":return t("Señal Wi-Fi","Wi-Fi signal");
-        case "bluetooth.ble_scan":return t("Bluetooth LE","Bluetooth LE");case "bluetooth.classic_scan":return "Bluetooth Classic";case "bluetooth.audit":return t("Exposición Bluetooth","Bluetooth exposure");case "bluetooth.status":return t("Adaptador Bluetooth","Bluetooth adapter");case "bluetooth.bonded":return t("Dispositivos vinculados","Paired devices");case "bluetooth.gatt":return "Servicios GATT";
+        case "bluetooth.scan_all":return t("Escaneo rápido","Quick scan");case "bluetooth.ble_scan":return t("Bluetooth LE","Bluetooth LE");case "bluetooth.classic_scan":return "Bluetooth Classic";case "bluetooth.audit":return t("Exposición Bluetooth","Bluetooth exposure");case "bluetooth.audit_target":return t("Escaneo rápido","Quick scan");case "bluetooth.sdp":return "SDP BlueZ";case "bluetooth.write_probe":return "Write probe";case "bluetooth.status":return t("Adaptador Bluetooth","Bluetooth adapter");case "bluetooth.bonded":return t("Dispositivos vinculados","Paired devices");case "bluetooth.gatt":return "Servicios GATT";case "bluetooth.spam":return "Bluetooth spam";case "bluetooth.flood":return "Bluetooth Flood";
         case "usb.inventory":return t("Dispositivos USB","USB devices");case "usb.audit":return t("Superficie USB","USB exposure");case "usb.watch":return t("Conexiones USB","USB connections");case "usb.descriptors":return t("Descriptores USB","USB descriptors");default:return t("Capacidades del sistema","System capabilities");}}
     private String state(String s){switch(s){case "completed":return t("Completada","Completed");case "partial":return t("Resultado parcial","Partial result");case "queued":return t("En cola","Queued");case "running":return t("En curso","Running");case "cancelled":return t("Cancelada","Cancelled");case "interrupted":return t("Interrumpida","Interrupted");case "permission_denied":return t("Permiso pendiente","Permission required");default:return t("No completada","Not completed");}}
     private void drawJob(JSONObject job)throws Exception {
@@ -143,8 +136,8 @@ final class OperatorUi {
             if(job.getString("error").startsWith("location_access_not_allowed"))a.button(t("Permitir Wi-Fi en segundo plano","Allow background Wi-Fi"),this::backgroundPermission);
             else a.button(t("Revisar permisos","Review permissions"),this::permissions);
         }
-        JSONObject result=job.optJSONObject("result");if(result!=null){
-            a.fact(t("Resumen","Summary"),summary(tool,result));
+        JSONObject result=job.optJSONObject("result");if(result!=null){boolean audit=tool.equals("bluetooth.audit_target");
+            if(!tool.equals("bluetooth.audit_target"))a.fact(t("Resumen","Summary"),summary(tool,result));
             if(status.equals("partial"))a.fact(t("Aviso","Notice"),tool.equals("benchmark.wpa")?result.optString("stop_reason"):t("No se ha confirmado un escaneo nuevo. Se muestran datos de caché con su antigüedad.","A new scan was not confirmed. Cached observations include their age."));
             if(tool.equals("benchmark.wpa")){
                 JSONArray rows=result.optJSONArray("rows");
@@ -158,11 +151,15 @@ final class OperatorUi {
             if(result.has("channels"))channels(result.getJSONArray("channels"));
             if(result.has("samples"))signal(result);
             if(result.has("devices"))devices(result.getJSONArray("devices"),tool,job.getString("id"));
-            if(result.has("findings"))findings(result.getJSONArray("findings"));
+            if(result.has("findings")&&!audit)findings(result.getJSONArray("findings"));
+            if(result.has("checks")&&!audit)checks(result.getJSONArray("checks"));
+            if(result.has("vulnerabilities")&&!audit)vulnerabilities(result.getJSONArray("vulnerabilities"),job,result.optString("source").equals("classic_scan")||result.optString("source").equals("scan_all"));
+            if(audit)auditReport(job,result);
             if(tool.equals("wifi.link")){a.fact("SSID",result.optString("ssid"));a.fact(t("Señal / velocidad de enlace","Signal / link speed"),result.optInt("rssi_dbm")+" dBm · "+result.optInt("link_speed_mbps")+" Mbps");a.fact("DNS / IP / rutas",result.optJSONArray("links").toString(2));}
             if(tool.equals("bluetooth.status"))for(String k:new String[]{"enabled","le_2m_phy","le_coded_phy","extended_advertising","offloaded_filtering","bonded_count"})a.fact(k.replace('_',' '),String.valueOf(result.opt(k)));
             if(tool.equals("system.capabilities")){a.fact("Kernel",result.optString("kernel"));a.fact(t("Interfaces","Interfaces"),result.optJSONArray("interfaces").toString(2));a.fact(t("Monitor / inyección","Monitor / injection"),t("No verificados. Se necesita validar firmware y adaptador.","Not verified. Firmware and adapter validation is required."));}
-            if(result.has("services"))a.fact("GATT",result.getJSONArray("services").toString(2));
+            if(tool.equals("bluetooth.sdp"))a.fact("SDP · BlueZ/BT500",result.getJSONArray("services").toString(2));
+            else if(result.has("services")&&!audit)a.fact("GATT",result.getJSONArray("services").toString(2));
             if(result.has("events"))a.fact(t("Eventos","Events"),result.getJSONArray("events").toString(2));
             if(result.has("descriptors_hex"))a.fact(t("Descriptores (hex)","Descriptors (hex)"),result.getString("descriptors_hex"));
             if(result.has("scope"))a.fact(t("Alcance de la prueba","Test scope"),scope(tool,result));
@@ -170,6 +167,63 @@ final class OperatorUi {
         a.space(a.content,12);a.fact(t("Tiempo de ejecución","Execution time"),String.format(Locale.getDefault(),"%.2f s",job.optLong("duration_ms")/1000.0));
         a.button(t("Exportar informe JSON","Export JSON report"),()->{exportJson=job.toString();Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"lambda-"+job.optString("id")+".json");a.startActivityForResult(i,83);});
         a.button(t("Ver datos completos","View raw data"),()->{TextView raw=a.text(job.toString(),12,false,a.foreground);raw.setTextIsSelectable(true);raw.setPadding(a.dp(20),a.dp(16),a.dp(20),a.dp(16));ScrollView scroll=new ScrollView(a);scroll.addView(raw);new AlertDialog.Builder(a).setTitle("Core API v1").setView(scroll).setPositiveButton(t("Cerrar","Close"),null).show();});
+    }
+    /** Only writable characteristics discovered by the audit are offered, one 0x00 byte each. */
+    private void auditReport(JSONObject job,JSONObject result)throws Exception {
+        String name=result.optString("name",result.optString("address"));String address=result.optString("address");
+        a.fact(t("Objetivo","Target"),name+" · "+address);
+        JSONArray vulns=result.optJSONArray("vulnerabilities");
+        int count=vulns==null?0:vulns.length();
+        a.fact(t("Posibles vulnerabilidades","Possible vulnerabilities"),count==0?t("Ninguna con estas comprobaciones","None with these checks"):Integer.toString(count));
+        if(count==0)a.content.addView(a.text(t("No equivale a que sea seguro: solo no se han encontrado superficies con estas reglas.","This is not proof of safety: no surfaces matched these rules."),13,false,a.secondary));
+        if(vulns!=null)vulnerabilities(vulns,job,"scan_all".equals(result.optString("source"))||"classic_scan".equals(result.optString("source")));
+        writeProbeButtons(job,result);
+        a.button(t("Detalles técnicos","Technical details"),()->{
+            try{JSONObject d=new JSONObject().put("checks",result.optJSONArray("checks")).put("findings",result.optJSONArray("findings")).put("services",result.optJSONArray("services")).put("address",address);
+                TextView raw=a.text(d.toString(2),12,false,a.foreground);raw.setTextIsSelectable(true);raw.setPadding(a.dp(20),a.dp(16),a.dp(20),a.dp(16));ScrollView scroll=new ScrollView(a);scroll.addView(raw);
+                new AlertDialog.Builder(a).setTitle(t("Detalles técnicos","Technical details")).setView(scroll).setPositiveButton(t("Cerrar","Close"),null).show();
+            }catch(Exception e){a.notice(e.getMessage());}
+        });
+    }
+    private void checks(JSONArray items)throws Exception {
+        for(int i=0;i<items.length();i++){JSONObject c=items.getJSONObject(i);
+            a.fact(t("Check · ","Check · ")+c.optString("check"),c.optString("status")+" · "+c.optString("detail"));
+        }
+    }
+    private String severityLabel(String s){
+        if("high".equals(s))return t("Riesgo alto","High risk");
+        if("medium".equals(s))return t("Riesgo medio","Medium risk");
+        if("low".equals(s))return t("Riesgo bajo","Low risk");
+        if("review".equals(s))return t("Revisar","Review");
+        return t("Información","Information");
+    }
+    private void vulnerabilities(JSONArray items,JSONObject job,boolean classic)throws Exception {
+        if(items.length()==0)return;
+        JSONObject args=job.optJSONObject("args");String snapshot=args==null?"":args.optString("snapshot_id"),address=args==null?"":args.optString("address");
+        for(int i=0;i<items.length();i++){JSONObject v=items.getJSONObject(i);
+            a.fact(v.optString("name"),severityLabel(v.optString("severity"))+" · "+v.optString("what")+" · "+v.optInt("count")+" evidencia(s)");
+            JSONArray actions=v.optJSONArray("actions");
+            if(classic&&actions!=null)for(int j=0;j<actions.length();j++)if(actions.optString(j).equals("sdp_bluez")&&!snapshot.isEmpty()&&!address.isEmpty())
+                a.button(t("SDP BlueZ · ","SDP BlueZ · ")+v.optString("name"),()->{try{JSONObject p=params("snapshot_id",snapshot).put("address",address).put("authorized",true);run("bluetooth.sdp",p);}catch(Exception e){a.notice(e.getMessage());}});
+        }
+    }
+    private void writeProbeButtons(JSONObject job,JSONObject result)throws Exception {
+        JSONObject args=job.optJSONObject("args");JSONArray services=result.optJSONArray("services");
+        if(args==null||services==null)return;
+        String snapshot=args.optString("snapshot_id"),address=args.optString("address");if(snapshot.isEmpty()||address.isEmpty())return;
+        int added=0;
+        for(int i=0;i<services.length()&&added<4;i++){
+            JSONObject service=services.getJSONObject(i);JSONArray chars=service.optJSONArray("characteristics");if(chars==null)continue;
+            for(int j=0;j<chars.length()&&added<4;j++){
+                JSONObject ch=chars.getJSONObject(j);int props=ch.optInt("properties");
+                if((props&0x08)==0&&(props&0x04)==0)continue;
+                String uuid=ch.optString("uuid");added++;
+                a.button(t("Write probe · ","Write probe · ")+uuid,()->new AlertDialog.Builder(a).setTitle(t("Probar escritura","Test write"))
+                    .setMessage(t("Se enviará un único byte 0x00 a esta characteristic. Puede cambiar el estado del dispositivo; solo para un objetivo propio o autorizado. No se reintenta ni se hace fuzzing.\n\n","One 0x00 byte will be sent to this characteristic. It may change device state; owned or authorized target only. No retries or fuzzing.\n\n")+uuid)
+                    .setNegativeButton(t("Cancelar","Cancel"),null)
+                    .setPositiveButton(t("Escribir 0x00","Write 0x00"),(v,w)->{try{JSONObject p=params("snapshot_id",snapshot).put("address",address).put("characteristic_uuid",uuid).put("authorized",true);run("bluetooth.write_probe",p);}catch(Exception e){a.notice(e.getMessage());}}).show());
+            }
+        }
     }
     private void networks(JSONArray nets,String snapshot)throws Exception {
         a.button(t("Auditar este escaneo","Audit this scan"),()->run("wifi.audit",params("snapshot_id",snapshot)));
@@ -189,7 +243,7 @@ final class OperatorUi {
         LinearLayout chart=new LinearLayout(a);chart.setGravity(Gravity.BOTTOM);for(int i=0;i<samples.length();i++){int dbm=samples.getJSONObject(i).getInt("rssi_dbm");View v=new View(a);v.setBackgroundColor(a.foreground);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,a.dp(Math.max(4,dbm+110)),1);p.setMargins(a.dp(2),0,a.dp(2),0);chart.addView(v,p);}a.content.addView(chart,new LinearLayout.LayoutParams(-1,a.dp(110)));a.space(a.content,24);}
     private void devices(JSONArray items,String tool,String snapshot)throws Exception {
         boolean usb=tool.startsWith("usb.");
-        if(!usb&&!tool.equals("bluetooth.audit"))a.button(t("Analizar esta muestra","Analyze this sample"),()->run("bluetooth.audit",params("snapshot_id",snapshot)));
+        if(!usb&&!tool.equals("bluetooth.audit")&&!tool.equals("bluetooth.scan_all"))a.button(t("Analizar esta muestra","Analyze this sample"),()->run("bluetooth.audit",params("snapshot_id",snapshot)));
         if(items.length()==0)a.fact(t("Sin dispositivos","No devices"),usb?t("Conecta un accesorio OTG y vuelve a inspeccionar.","Attach an OTG accessory and inspect again."):t("No se han observado dispositivos en esta muestra.","No devices were observed in this sample."));
         for(int i=0;i<items.length();i++){
             JSONObject d=items.getJSONObject(i);String name=d.optString("name");if(name.isEmpty()||name.equals("null"))name=usb?"USB":t("Sin nombre","Unnamed");
@@ -197,7 +251,17 @@ final class OperatorUi {
             final String title=name, detail=d.toString(2);
             action(name,sub,usb?2:1,false,()->{
                 AlertDialog.Builder dialog=new AlertDialog.Builder(a).setTitle(title).setMessage(detail).setNegativeButton(t("Cerrar","Close"),null);
-                if(tool.equals("bluetooth.ble_scan")&&d.optBoolean("connectable"))dialog.setPositiveButton(t("Inspeccionar GATT","Inspect GATT"),(v,w)->new AlertDialog.Builder(a).setTitle(t("Conectar al dispositivo","Connect to device"))
+                if(tool.equals("bluetooth.classic_scan")||(tool.equals("bluetooth.scan_all")&&d.optBoolean("classic")))
+                    dialog.setPositiveButton(t("SDP BlueZ","BlueZ SDP"),(v,w)->new AlertDialog.Builder(a).setTitle(t("SDP con BlueZ","SDP via BlueZ"))
+                        .setMessage(t("Consulta SDP read-only a través del BT500/hci0 con sdptool. No empareja, no abre RFCOMM ni escribe.\n\n","Read-only SDP query through BT500/hci0 with sdptool. No pairing, RFCOMM or writes.\n\n")+d.optString("address"))
+                        .setNegativeButton(t("Cancelar","Cancel"),null)
+                        .setPositiveButton(t("Consultar","Query"),(x,y)->{JSONObject p=params("snapshot_id",snapshot);try{p.put("address",d.getString("address")).put("authorized",true);run("bluetooth.sdp",p);}catch(Exception e){a.notice(e.getMessage());}}).show());
+                if(tool.equals("bluetooth.ble_scan")||tool.equals("bluetooth.classic_scan")||tool.equals("bluetooth.scan_all"))
+                    dialog.setNeutralButton(t("Escaneo rápido","Quick scan"),(v,w)->new AlertDialog.Builder(a).setTitle(t("Escaneo rápido","Quick scan"))
+                        .setMessage(t("Solo para un dispositivo propio o con autorización. Se conectará si es conectable, enumerará GATT y leerá las características legibles; en Classic consultará SDP. No se escriben valores. Android puede reintentar una lectura protegida y abrir un emparejamiento: cancela el aviso si aparece.\n\n","Owned or authorized device only. It will connect if connectable, enumerate GATT and read readable characteristics; on Classic it queries SDP. No values are written. Android may retry a protected read and start pairing: cancel the prompt if it appears.\n\n")+d.optString("address"))
+                        .setNegativeButton(t("Cancelar","Cancel"),null)
+                        .setPositiveButton(t("Probar","Test"),(x,y)->{JSONObject p=params("snapshot_id",snapshot);try{p.put("address",d.getString("address")).put("authorized",true);run("bluetooth.audit_target",p);}catch(Exception e){a.notice(e.getMessage());}}).show());
+                if((tool.equals("bluetooth.ble_scan")||(tool.equals("bluetooth.scan_all")&&d.optBoolean("ble")))&&d.optBoolean("connectable"))dialog.setPositiveButton(t("Inspeccionar GATT","Inspect GATT"),(v,w)->new AlertDialog.Builder(a).setTitle(t("Conectar al dispositivo","Connect to device"))
                     .setMessage(t("Solo para un dispositivo propio o autorizado. Se enumerarán los servicios; no se leerán ni escribirán valores.","Use an owned or authorized device. Services will be enumerated; no values will be read or written."))
                     .setNegativeButton(t("Cancelar","Cancel"),null).setPositiveButton(t("Conectar","Connect"),(x,y)->{JSONObject p=params("snapshot_id",snapshot);try{p.put("address",d.getString("address"));run("bluetooth.gatt",p);}catch(Exception e){a.notice(e.getMessage());}}).show());
                 if(usb)dialog.setPositiveButton(t("Descriptores","Descriptors"),(v,w)->usbDescriptors(d,snapshot));dialog.show();
@@ -228,9 +292,13 @@ final class OperatorUi {
             case "wifi.link":return r.optJSONArray("links").length()==0?"Sin conexión Wi-Fi activa":"Configuración actual de la conexión";
             case "wifi.signal":return r.optJSONArray("samples").length()+" muestras · "+Math.round(r.optDouble("average_dbm"))+" dBm de media";
             case "bluetooth.status":return r.optBoolean("enabled")?"Bluetooth activado":"Bluetooth desactivado";
+            case "bluetooth.scan_all":return r.optJSONArray("devices").length()+" dispositivos · BLE + Classic";
             case "bluetooth.ble_scan":case "bluetooth.classic_scan":case "bluetooth.bonded":return r.optJSONArray("devices").length()+" dispositivos";
             case "bluetooth.gatt":return r.optJSONArray("services").length()+" servicios GATT";
             case "bluetooth.audit":return r.optJSONArray("findings").length()+" observaciones sobre el descubrimiento";
+            case "bluetooth.audit_target":return r.optJSONArray("vulnerabilities").length()+" superficies · "+r.optJSONArray("findings").length()+" observaciones · "+r.optJSONArray("services").length()+" servicios GATT";
+            case "bluetooth.sdp":return r.optJSONArray("services").length()+" servicios SDP · BlueZ/BT500";
+            case "bluetooth.write_probe":return "Write status "+r.optInt("write_status")+" · 1 byte 0x00";
             case "usb.inventory":case "usb.audit":return r.optJSONArray("devices").length()+" accesorios USB conectados";
             case "usb.watch":return r.optJSONArray("events").length()+" cambios de conexión observados";
             case "usb.descriptors":return r.optInt("bytes")+" bytes de descriptores";
@@ -241,10 +309,14 @@ final class OperatorUi {
         case "wifi.audit":return "Análisis de lo que anuncian los puntos de acceso. No realiza autenticación, inyección ni pruebas de contraseñas.";
         case "wifi.channels":return "Cantidad de puntos de acceso por canal primario. No mide ocupación del aire ni interferencias; los anchos de canal pueden solaparse.";
         case "wifi.signal":return "RSSI de la conexión actual informado por Android. No mide velocidad de descarga ni pérdida de paquetes.";
+        case "bluetooth.scan_all":return "Escaneo BLE seguido de descubrimiento Classic; no se empareja ni se accede a GATT. Android no permite ambos escaneos a la vez.";
         case "bluetooth.ble_scan":return "Anuncios BLE y respuestas de escaneo. Sin emparejar ni acceder a valores GATT.";
         case "bluetooth.classic_scan":return "Descubrimiento activo de dispositivos visibles. Sin emparejar ni enumerar servicios.";
         case "bluetooth.bonded":return "Vínculos y UUID guardados en el teléfono. No abre conexiones remotas.";
         case "bluetooth.audit":return "Nombres, direcciones y anuncios no demuestran vulnerabilidades ni identidades. Las direcciones BLE pueden rotar.";
+        case "bluetooth.audit_target":return "Auditoría sin escrituras ni suscripciones: anuncios, SDP y lecturas GATT. Android puede reintentar una lectura protegida y emparejar; la auditoría deja de leer tras el primer fallo de autenticación. Una lectura permitida sin vínculo previo es una exposición, no prueba de explotación.";
+        case "bluetooth.sdp":return "Consulta SDP read-only a través del adaptador externo (BT500) y sdptool. No empareja, no abre RFCOMM/OBEX ni escribe en el dispositivo.";
+        case "bluetooth.write_probe":return "Un único byte 0x00 a una characteristic escribible, sin reintentos ni fuzzing. Aceptar la escritura demuestra exposición, no que el dispositivo ejecute una acción.";
         case "bluetooth.gatt":return "Conexión y enumeración de servicios. Sin leer, escribir ni suscribirse a características. Sus propiedades no demuestran el nivel de autenticación.";
         case "usb.inventory":case "usb.audit":return "Periféricos conectados al S10 mediante OTG. El PC que proporciona ADB no aparece en este inventario.";
         case "usb.descriptors":return "Descriptores estándar almacenados. No reclama interfaces ni envía transferencias de control, datos o HID.";
@@ -252,7 +324,8 @@ final class OperatorUi {
     }}
     private String findingTitle(JSONObject f){if(a.english)return f.optString("code");switch(f.optString("code")){
         case "open_network":return "Red abierta";case "legacy_security":return "Seguridad antigua";case "tkip_advertised":return "TKIP anunciado";case "wps_advertised":return "WPS anunciado";case "mixed_security_ssid":return "Distintos cifrados para el mismo SSID";
-        case "advertised_name":return "Nombre visible";case "connectable_advertisement":return "Conexión anunciada";case "hid_interface":return "Interfaz HID";case "mass_storage":return "Almacenamiento USB";case "composite_device":return "Dispositivo compuesto";case "adb_setting":return "Depuración USB";default:return f.optString("code");}}
+        case "advertised_name":return "Nombre visible";case "connectable_advertisement":return "Conexión anunciada";case "hid_interface":return "Interfaz HID";case "mass_storage":return "Almacenamiento USB";case "composite_device":return "Dispositivo compuesto";case "adb_setting":return "Depuración USB";
+        case "target_summary":return "Objetivo";case "fast_pair_model":return "Modelo Fast Pair";case "apple_continuity":return "Continuity de Apple";case "not_connectable":return "No conectable";case "gatt_read_without_auth":return "Lectura GATT sin vínculo";case "gatt_read_protected":return "Lectura protegida";case "gatt_writable_characteristic":return "Característica escribible";case "gatt_read_timeout":return "Lectura sin respuesta";case "classic_profile_exposed":return "Perfil Classic anunciado";case "hfp_profile_exposed":return "Perfil HFP anunciado";case "hid_profile_exposed":return "Perfil HID Classic anunciado";case "opp_profile_exposed":return "Perfil OPP anunciado";case "pbap_profile_exposed":return "Perfil PBAP anunciado";case "map_profile_exposed":return "Perfil MAP anunciado";case "pairing_possible":return "Emparejamiento posible";case "pairing_state_changed":return "Vínculo modificado";case "sdp_unavailable":return "SDP sin respuesta";case "firmware_update_service":return "Servicio de actualización";default:return f.optString("code");}}
     private String findingDetail(JSONObject f){if(a.english)return f.optString("detail");switch(f.optString("code")){
         case "open_network":return "No anuncia cifrado del enlace. No se ha realizado ninguna captura de tráfico.";
         case "legacy_security":return "Anuncia WEP o WPA antiguo, posiblemente junto a WPA2. Revisa la configuración del punto de acceso.";
@@ -265,6 +338,19 @@ final class OperatorUi {
         case "mass_storage":return "Interfaz de almacenamiento detectada. No se ha abierto ni modificado su sistema de archivos.";
         case "composite_device":return "Presenta distintas clases de interfaces. Comprueba que correspondan al accesorio esperado.";
         case "adb_setting":return "Estado leído de Android. Consulta los datos completos para el valor; no enumera hosts autorizados.";
+        case "target_summary":return "Dirección, estado de vínculo y origen del descubrimiento. No identifica de forma garantizada al dispositivo.";
+        case "fast_pair_model":return "El ID de modelo identifica una familia de accesorios; no demuestra una vulnerabilidad por sí solo.";
+        case "apple_continuity":return "Datos de fabricante Apple observables en el anuncio. No se ha interactuado con Continuity.";
+        case "not_connectable":return "El anuncio no admite conexión; solo se revisaron datos pasivos.";
+        case "gatt_read_without_auth":return "La lectura respondió sin crear un vínculo. Comprueba si ese acceso está previsto; no se ha escrito nada.";
+        case "gatt_read_protected":return "El dispositivo rechazó la lectura por autenticación, cifrado o autorización. Es la respuesta esperada en un servicio protegido.";
+        case "gatt_writable_characteristic":return "La característica anuncia escritura. No se ha intentado escribir; verifica si el dispositivo la expone sin autenticación.";
+        case "gatt_read_timeout":return "La lectura no respondió a tiempo; puede requerir emparejamiento o el dispositivo puede haber dejado de responder.";
+        case "classic_profile_exposed":return "El perfil aparece en SDP. Su presencia no demuestra autenticación débil; no se ha accedido a RFCOMM, OBEX ni AT.";
+        case "pairing_possible":return "Android pudo reintentar una lectura protegida con autenticación. Revisa el estado de vínculo antes de interpretar el resultado como observación sin emparejar.";
+        case "pairing_state_changed":return "El estado de vínculo cambió durante la auditoría. El dispositivo ya no es un objetivo sin emparejar; revisa y elimina el vínculo si no lo esperabas.";
+        case "sdp_unavailable":return "El dispositivo no respondió a la consulta SDP en 20 s. Puede no aceptar conexiones SDP o estar fuera de alcance; no se ha accedido a ningún perfil.";
+        case "firmware_update_service":return "Anuncia un servicio de actualización de firmware (TI OAD o Nordic DFU). Es una superficie sensible si sus características escribibles no exigen autenticación; no se ha intentado escribir ni actualizar.";
         default:return f.optString("detail");}}
     void sessions(){a.heading(t("Sesiones","Sessions"),t("Trabajos persistentes. Datos solo en este dispositivo.","Persistent jobs. Data stays on this device."));
         call("list",obj(),r->{JSONArray jobs=r.optJSONArray("jobs");if(jobs==null){a.notice(r.optString("detail"));return;}if(jobs.length()==0)a.fact(t("Todo preparado","Ready"),t("Inicia una tarea desde Wi-Fi, Bluetooth o USB.","Start a task from Wi-Fi, Bluetooth or USB."));

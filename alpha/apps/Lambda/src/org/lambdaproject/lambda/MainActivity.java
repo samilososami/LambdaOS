@@ -2,6 +2,8 @@ package org.lambdaproject.lambda;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
@@ -13,12 +15,16 @@ import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.text.method.PasswordTransformationMethod;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -48,6 +54,9 @@ public final class MainActivity extends Activity {
     private BenchmarkUi benchmark;
     CrackUi cracking;
     VerifiedWifiUi verifiedWifi;
+    EnhancerUi enhancer;
+    BleSpamUi blespam;
+    BadBleUi badble;
     private String page = "home";
     private String jobBack = "category";
     private int category = 0;
@@ -64,6 +73,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("appearance", MODE_PRIVATE);
+        if (!prefs.contains("pairing_name")) prefs.edit().putString("pairing_name", "LambdaOperator").apply();
         operator = new OperatorUi(this);
         handshake = new HandshakeUi(this);
         ap = new ApUi(this);
@@ -71,6 +81,9 @@ public final class MainActivity extends Activity {
         benchmark = new BenchmarkUi(this);
         cracking = new CrackUi(this);
         verifiedWifi = new VerifiedWifiUi(this);
+        enhancer = new EnhancerUi(this);
+        blespam = new BleSpamUi(this);
+        badble = new BadBleUi(this);
         getSharedPreferences("core", MODE_PRIVATE).edit().putBoolean("enabled", true).apply();
         CoreService.ensure(this);
         // Setup is the source of first-run defaults, never overwrite later app choices.
@@ -88,12 +101,14 @@ public final class MainActivity extends Activity {
         if (state != null) {
             handshake.restore(state);
             ap.restore(state);
+            enhancer.restore(state);
+            blespam.restore(state);
             page = state.getString("page", "home");
             category = state.getInt("category", 0);
             jobBack = state.getString("jobBack", "category");
             if(page.equals("wps")) { wps.id=getPreferences(0).getString("wps_last_job",null);wps.screen=wps.id==null?"intro":"working"; }
         }
-        // Core notification deep link: live AP tab or the sessions list.
+        // Core notification deep link: live AP/enhancer tab or the sessions list.
         applyOpenIntent(getIntent());
         render();
     }
@@ -103,6 +118,8 @@ public final class MainActivity extends Activity {
         String open=intent.getStringExtra("open");
         String job=intent.getStringExtra("job");
         if("ap".equals(open)){category=0;page="category";handshake.openAp();if(job!=null&&!job.isEmpty())ap.openLive(job);}
+        else if("enhancer".equals(open)){category=0;page="enhancer";enhancer.openLive(job);}
+        else if("blespam".equals(open)){category=1;page="blespam";blespam.openLive(job);}
         else if("lex".equals(open)){category=7;page="category";startActivity(new android.content.Intent(this,LexActivity.class));}
         else if("lex_tab".equals(open)){category=7;page="category";}
         else if("sessions".equals(open)){page="sessions";jobBack="sessions";}
@@ -119,12 +136,17 @@ public final class MainActivity extends Activity {
         state.putString("jobBack", jobBack);
         handshake.save(state);
         ap.save(state);
+        enhancer.save(state);
+        blespam.save(state);
     }
 
     @Override protected void onDestroy() {
+        if(badble!=null)badble.close();
         operator.destroy();
         handshake.destroy();
         ap.destroy();
+        enhancer.destroy();
+        blespam.destroy();
         wps.destroy();
         benchmark.destroy();
         cracking.destroy();
@@ -192,6 +214,8 @@ public final class MainActivity extends Activity {
         if(operator!=null)operator.beforeRender();
         if(handshake!=null)handshake.beforeRender();
         if(ap!=null)ap.beforeRender();
+        if(enhancer!=null)enhancer.beforeRender();
+        if(blespam!=null)blespam.beforeRender();
         if(wps!=null)wps.beforeRender();
         if(benchmark!=null)benchmark.beforeRender();
         if(cracking!=null)cracking.beforeRender();
@@ -233,6 +257,11 @@ public final class MainActivity extends Activity {
             case "handshake": handshake.render(); break;
             case "ap": ap.render(); break;
             case "wps": wps.render(); break;
+            case "enhancer": enhancer.render(); break;
+            case "blespam": blespam.render(); break;
+            case "badble": badble.render(); break;
+            case "enhancerSettings": enhancerSettings(); break;
+            case "bluetoothSettings": bluetoothSettings(); break;
             case "cracking": cracking.render(); break;
             case "job": operator.job(); break;
             case "sessions": operator.sessions(); break;
@@ -258,7 +287,7 @@ public final class MainActivity extends Activity {
         if(!page.equals("home")){
             Glyph back=new Glyph(this,10,foreground);
             bar.addView(back,new LinearLayout.LayoutParams(dp(34),dp(48)));
-            touch(back,tr("Volver","Back"),()->{if(!wps.back()&&!handshake.back()&&!ap.back()&&!benchmark.back()&&!cracking.back())navigate(page.equals("job")?jobBack:"home");});
+            touch(back,tr("Volver","Back"),()->{if(!wps.back()&&!handshake.back()&&!ap.back()&&!enhancer.back()&&!blespam.back()&&!benchmark.back()&&!cracking.back())navigate(page.equals("enhancerSettings")?"settings":page.equals("job")?jobBack:"home");});
         }
         TextView title = text("Lambda", 28, true, foreground);
         bar.addView(title, new LinearLayout.LayoutParams(0, dp(56), 1));
@@ -332,7 +361,7 @@ public final class MainActivity extends Activity {
             final String route = routes[i];
             LinearLayout item = column();
             item.setGravity(Gravity.CENTER);
-            boolean active = page.equals(route) || (i == 0 && (page.equals("category") || page.equals("wps") || page.equals("handshake") || page.equals("ap") || page.equals("job")&&!jobBack.equals("sessions"))) || (i==1&&page.equals("job")&&jobBack.equals("sessions"));
+            boolean active = page.equals(route) || (i == 0 && (page.equals("category") || page.equals("wps") || page.equals("handshake") || page.equals("ap") || page.equals("enhancer") || page.equals("blespam") || page.equals("job")&&!jobBack.equals("sessions"))) || (i==1&&page.equals("job")&&jobBack.equals("sessions"));
             int tint = active ? foreground : secondary;
             item.addView(new Glyph(this, 7 + i, tint), new LinearLayout.LayoutParams(dp(28), dp(28)));
             space(item, 4);
@@ -615,9 +644,160 @@ public final class MainActivity extends Activity {
         fact(tr("Versión de Lambda", "Lambda version"), appVersion+" · Core API v1");
         button(tr("Permisos de auditoría", "Audit permissions"), () -> operator.permissions());
         button(tr("Wi-Fi en segundo plano", "Background Wi-Fi"), () -> operator.backgroundPermission());
+        button("Bluetooth", () -> navigate("bluetoothSettings"));
+        button("LambdaEnhancer", () -> navigate("enhancerSettings"));
         button("Developer mode", () -> navigate("developer"));
         fact("Lamb AI Agent", tr("Pendiente de integración", "Integration pending"));
         content.addView(text("the system for hacking systems.", 14, false, secondary));
+    }
+
+    private void enhancerSettings() {
+        heading("LambdaEnhancer", tr("Repite una red propia o autorizada con la antena interna; los clientes comparten la conexión de origen.",
+            "Repeats an owned or authorized network with the internal antenna; clients share the upstream connection."));
+        SharedPreferences settings = getPreferences(0);
+        content.addView(text(tr("SSID del AP", "AP SSID"), 13, false, secondary));
+        space(content, 6);
+        EditText ssid = enhancerField(settings.getString("enhancer_ssid", "LambdaEnhanced"), tr("Nombre de la red", "Network name"));
+        ssid.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32)});
+        content.addView(ssid, new LinearLayout.LayoutParams(-1, -2));
+        space(content, 14);
+        content.addView(text(tr("Contraseña del AP", "AP password"), 13, false, secondary));
+        space(content, 6);
+        EditText pass = enhancerField(settings.getString("enhancer_passphrase", ""), tr("8-63 caracteres imprimibles", "8-63 printable characters"));
+        pass.setFilters(new InputFilter[]{new InputFilter.LengthFilter(63)});
+        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pass.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        pass.setSaveEnabled(false);
+        pass.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
+        content.addView(pass, new LinearLayout.LayoutParams(-1, -2));
+        space(content, 12);
+        Switch open = new Switch(this);
+        open.setText(tr("Abierto", "Open"));
+        open.setTextColor(foreground);
+        open.setTextSize(16);
+        open.setChecked(settings.getBoolean("enhancer_open", false));
+        open.setPadding(0, dp(12), 0, dp(12));
+        boolean openNow = open.isChecked();
+        pass.setEnabled(!openNow);
+        pass.setAlpha(openNow ? .45f : 1f);
+        open.setOnCheckedChangeListener((view, checked) -> {
+            feedback(view);
+            pass.setEnabled(!checked);
+            pass.setAlpha(checked ? .45f : 1f);
+        });
+        content.addView(open, new LinearLayout.LayoutParams(-1, -2));
+        Switch reveal = new Switch(this);
+        reveal.setText(tr("Mostrar contraseña", "Show password"));
+        reveal.setTextColor(foreground);
+        reveal.setTextSize(16);
+        reveal.setPadding(0, dp(12), 0, dp(12));
+        reveal.setOnCheckedChangeListener((view, checked) -> {
+            feedback(view);
+            pass.setTransformationMethod(checked ? null : PasswordTransformationMethod.getInstance());
+        });
+        content.addView(reveal, new LinearLayout.LayoutParams(-1, -2));
+        separator(content);
+        space(content, 16);
+        button(tr("Guardar", "Save"), () -> {
+            String name = ssid.getText().toString();
+            String secret = pass.getText().toString();
+            boolean isOpen = open.isChecked();
+            SharedPreferences.Editor edit = settings.edit();
+            if (name.isEmpty()) {
+                // Deletion path: no keys means the built-in SSID and a generated key apply again.
+                edit.remove("enhancer_ssid").remove("enhancer_passphrase").remove("enhancer_open").apply();
+                notice(tr("Configuración borrada.", "Configuration cleared."));
+                render();
+                return;
+            }
+            byte[] bytes = name.getBytes(StandardCharsets.UTF_8);
+            if (bytes.length > 32 || name.indexOf('\n') >= 0 || name.indexOf('\r') >= 0 || name.indexOf('\0') >= 0) {
+                notice(tr("El SSID debe tener entre 1 y 32 bytes UTF-8, sin saltos de línea ni NUL.",
+                    "The SSID must be 1-32 UTF-8 bytes, without newlines or NUL."));
+                return;
+            }
+            if (!isOpen && !secret.matches("[\\x20-\\x7e]{8,63}")) {
+                notice(tr("La contraseña debe tener entre 8 y 63 caracteres imprimibles.",
+                    "The password must have 8-63 printable characters."));
+                return;
+            }
+            edit.putString("enhancer_ssid", name).putBoolean("enhancer_open", isOpen);
+            if (isOpen) edit.remove("enhancer_passphrase");
+            else edit.putString("enhancer_passphrase", secret);
+            edit.apply();
+            notice(tr("Guardado.", "Saved."));
+            render();
+        });
+    }
+
+    private void bluetoothSettings() {
+        heading("Bluetooth", tr("Nombre que otros dispositivos ven al emparejar. Por defecto LambdaOperator.",
+            "Name other devices see when pairing. LambdaOperator by default."));
+        String saved = prefs.getString("pairing_name", "LambdaOperator");
+        String current = "";
+        try {
+            BluetoothManager manager = getSystemService(BluetoothManager.class);
+            BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
+            if (adapter != null) current = adapter.getName();
+        } catch (SecurityException ignored) {}
+        fact(tr("Nombre visible actual", "Current visible name"), current == null || current.isEmpty() ? "—" : current);
+        space(content, 16);
+        EditText field = enhancerField(saved, "LambdaOperator");
+        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32)});
+        content.addView(field, new LinearLayout.LayoutParams(-1, -2));
+        space(content, 12);
+        button(tr("Guardar nombre", "Save name"), () -> {
+            String name = field.getText().toString().trim();
+            if (name.isEmpty() || name.length() > 32 || name.indexOf('\n') >= 0 || name.indexOf('\r') >= 0 || name.indexOf('\0') >= 0) {
+                notice(tr("El nombre debe tener entre 1 y 32 caracteres, sin saltos de línea.",
+                    "The name must be 1-32 characters, without line breaks."));
+                return;
+            }
+            prefs.edit().putString("pairing_name", name).apply();
+            worker.execute(() -> {
+                String result = applyPairingName();
+                runOnUiThread(() -> notice(result));
+            });
+        });
+        button(tr("Restaurar LambdaOperator", "Restore LambdaOperator"), () -> {
+            prefs.edit().putString("pairing_name", "LambdaOperator").apply();
+            field.setText("LambdaOperator");
+            worker.execute(() -> {
+                String result = applyPairingName();
+                runOnUiThread(() -> notice(result));
+            });
+        });
+    }
+
+    /** Applies the saved adapter name; it is also re-applied on resume because the
+     *  controller forgets it when Bluetooth is turned off or the stack restarts. */
+    private String applyPairingName() {
+        String name = prefs.getString("pairing_name", "LambdaOperator");
+        try {
+            BluetoothManager manager = getSystemService(BluetoothManager.class);
+            BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
+            if (adapter == null) return tr("No hay adaptador Bluetooth.", "No Bluetooth adapter.");
+            if (!adapter.isEnabled()) return tr("Activa Bluetooth para aplicar el nombre.", "Turn Bluetooth on to apply the name.");
+            if (name.equals(adapter.getName())) return tr("Nombre sin cambios.", "Name unchanged.");
+            return adapter.setName(name) ? tr("Nombre actualizado.", "Name updated.") : tr("No se pudo cambiar el nombre.", "Could not change the name.");
+        } catch (SecurityException e) {
+            return tr("Falta el permiso de Bluetooth.", "Bluetooth permission is missing.");
+        } catch (Exception e) {
+            return tr("No se pudo cambiar el nombre: ", "Could not change the name: ") + e.getClass().getSimpleName();
+        }
+    }
+
+    private EditText enhancerField(String value, String hint) {
+        EditText field = new EditText(this);
+        field.setText(value);
+        field.setHint(hint);
+        field.setSingleLine(true);
+        field.setTextColor(foreground);
+        field.setHintTextColor(secondary);
+        field.setTextSize(16);
+        field.setPadding(dp(14), dp(14), dp(14), dp(14));
+        card(field, surface, 10);
+        return field;
     }
 
     private void toggle(String label, String key, boolean fallback) {
@@ -643,13 +823,22 @@ public final class MainActivity extends Activity {
     boolean isHandshake(){return page.equals("handshake");}
     boolean isAp(){return page.equals("ap");}
     boolean isWps(){return page.equals("wps");}
-    @Override protected void onResume(){super.onResume();if(operator!=null)operator.resume();if(handshake!=null)handshake.resume();if(ap!=null)ap.resume();if(wps!=null)wps.resume();if(benchmark!=null)benchmark.resume();if(cracking!=null)cracking.resume();if(verifiedWifi!=null)verifiedWifi.resume();}
-    @Override protected void onPause(){if(operator!=null)operator.pause();if(handshake!=null)handshake.pause();if(ap!=null)ap.pause();if(wps!=null)wps.pause();if(benchmark!=null)benchmark.pause();if(cracking!=null)cracking.pause();if(verifiedWifi!=null)verifiedWifi.pause();super.onPause();}
+    boolean isEnhancer(){return page.equals("enhancer");}
+    boolean isBleSpam(){return page.equals("blespam");}
+    boolean isBadBle(){return page.equals("badble");}
+    void showBluetoothCategory(){category=1;navigate("category");}
+    @Override protected void onResume(){super.onResume();if(worker!=null&&!isBadBle())worker.execute(this::applyPairingName);if(operator!=null)operator.resume();if(handshake!=null)handshake.resume();if(ap!=null)ap.resume();if(enhancer!=null)enhancer.resume();if(blespam!=null)blespam.resume();if(badble!=null)badble.resume();if(wps!=null)wps.resume();if(benchmark!=null)benchmark.resume();if(cracking!=null)cracking.resume();if(verifiedWifi!=null)verifiedWifi.resume();}
+    @Override protected void onPause(){if(operator!=null)operator.pause();if(handshake!=null)handshake.pause();if(ap!=null)ap.pause();if(enhancer!=null)enhancer.pause();if(blespam!=null)blespam.pause();if(wps!=null)wps.pause();if(benchmark!=null)benchmark.pause();if(cracking!=null)cracking.pause();if(verifiedWifi!=null)verifiedWifi.pause();super.onPause();}
 
     @Override public void onBackPressed() {
         if(wps.back())return;
         if(handshake.back())return;
         if(ap.back())return;
+        if(enhancer.back())return;
+        if(blespam.back())return;
+        if(badble.back())return;
+        if(page.equals("badble")){navigate("category");return;}
+        if(page.equals("enhancerSettings")||page.equals("bluetoothSettings")){navigate("settings");return;}
         if(benchmark.back())return;
         if(cracking.back())return;
         if (page.equals("job")) navigate(jobBack);

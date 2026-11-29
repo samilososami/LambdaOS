@@ -98,7 +98,7 @@ final class RadioBridge {
             if(active!=null)throw new IllegalStateException("radio_busy");
             active=job;answer=null;claimed=false;token=UUID.randomUUID().toString();deauthControl=null;deauthDelivered=false;apControl=null;apControlDelivered=false;
         }
-        long deadline=SystemClock.elapsedRealtime()+(job.tool().equals("crack.wpa")?3660000:job.tool().equals("wps.oneshot")?650000:job.tool().startsWith("system.")?3600000:job.tool().equals("radio.ap")?86400000L:360000);
+        long deadline=SystemClock.elapsedRealtime()+(job.tool().equals("crack.wpa")?3660000:job.tool().equals("wps.oneshot")?650000:job.tool().startsWith("system.")?3600000:(job.tool().equals("radio.ap")||job.tool().equals("radio.enhancer"))?86400000L:360000);
         try {
             synchronized(RadioBridge.class){
                 while(answer==null){

@@ -18,7 +18,7 @@ final class HandshakeUi {
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private boolean showing,resumed=true,dead,busy;
     private int generation;private long selectionExpires;
-    private String tab="explore",screen="choice",jobId,jobTool,session,adapter="",error="",operation="capture";
+    private String tab="all",screen="choice",jobId,jobTool,session,adapter="",error="",operation="capture";
     private JSONArray networks=new JSONArray();private JSONObject receipt,result,target;
     private LinearLayout devices;private String deviceFingerprint="";private TextView status,detail,time,count;
     private TextView deauthButton;private boolean deauthSubmitting;
@@ -27,7 +27,7 @@ final class HandshakeUi {
     private String operationTitle(){return operation.equals("deauth")?"Deauth":"Handshake capture";}
     void save(Bundle state){state.putString("radio_screen",screen);state.putString("radio_operation",operation);state.putString("radio_job_id",jobId);state.putString("radio_job_tool",jobTool);state.putString("radio_error",error);state.putString("radio_tab",tab);}
     void restore(Bundle state){operation=state.getString("radio_operation",operation);tab=state.getString("radio_tab",tab);jobId=state.getString("radio_job_id",jobId);jobTool=state.getString("radio_job_tool",jobTool);String saved=state.getString("radio_screen","choice");error=state.getString("radio_error","");screen=Arrays.asList("choice","external","error").contains(saved)?saved:jobId!=null?"resume":"choice";}
-    void openJob(String id,String tool){jobId=id;jobTool=tool;operation=tool.equals("radio.deauth")?"deauth":"capture";go("resume");}
+    void openJob(String id,String tool){if(tool.equals("radio.enhancer")){a.enhancer.openLive(id);return;}jobId=id;jobTool=tool;operation=tool.equals("radio.deauth")?"deauth":"capture";go("resume");}
     private String t(String es,String en){return a.tr(es,en);}
     private JSONObject o(){return new JSONObject();}private JSONObject p(String k,Object v){try{return o().put(k,v);}catch(Exception e){throw new IllegalStateException(e);}}
     private interface Reply{void done(JSONObject r)throws Exception;}
@@ -42,18 +42,21 @@ final class HandshakeUi {
         if(screen.equals("working")||screen.equals("capture")){a.navigate("category");return true;}
         if(screen.equals("networks"))release();go("choice");return true;}
     private TextView chip(String text,boolean selected,Runnable action){TextView v=a.text(text,14,true,selected?a.background:a.foreground);v.setGravity(Gravity.CENTER);v.setSelected(selected);a.card(v,selected?a.foreground:a.surface,26);a.touch(v,text,action);return v;}
-    void showExplore(){tab="explore";}
+    void showExplore(){tab="all";}
     void openAp(){tab="ap";}
     boolean category(){
         a.heading("Wi-Fi",t("Redes y auditorías Wi-Fi","Networks and Wi-Fi audits"));
-        LinearLayout tabs=new LinearLayout(a);String[] names={t("Explorar","Explore"),"AP","Atacks","WPS"};String[] values={"explore","ap","attacks","wps"};
+        LinearLayout tabs=new LinearLayout(a);String[] names={t("Todo","All"),"AP",t("Ataques","Attacks"),"WPS"};String[] values={"all","ap","attacks","wps"};
         for(int i=0;i<4;i++){final String value=values[i];LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,a.dp(48),1);if(i>0)lp.leftMargin=a.dp(6);tabs.addView(chip(names[i],tab.equals(value),()->{tab=value;a.render();}),lp);}
         a.content.addView(tabs);a.space(a.content,24);
-        if(tab.equals("explore"))return false;
-        if(tab.equals("wps")){a.wps.landing();return true;}
-        if(tab.equals("ap")){a.ap.landing();return true;}
+        if(tab.equals("ap")){row(t("Punto de acceso","Access point"),t("Clona una red propia o crea la tuya","Clone your own network or create one"),RadioIllustration.PHONE,()->a.ap.openPage());return true;}
+        if(tab.equals("wps")){row("OneShot · WPS",t("Pixie Dust, PIN, botón WPS o fuerza bruta","Pixie Dust, PIN, WPS button or brute force"),RadioIllustration.SCAN,()->a.wps.landing());return true;}
+        boolean all=!tab.equals("attacks");
+        if(all)row("WiFi enhancer",t("Repite una red lejana con la antena interna","Repeats a distant network with the internal antenna"),RadioIllustration.SCAN,()->a.enhancer.landing());
+        if(all)row(t("Punto de acceso","Access point"),t("Clona una red propia o crea la tuya","Clone your own network or create one"),RadioIllustration.PHONE,()->a.ap.openPage());
         row("Handshake capture",t("Captura pasiva · WPA / WPA2","Passive capture · WPA / WPA2"),RadioIllustration.HANDSHAKE,()->open("capture"));
         row("Deauth",t("Desconexión controlada · una ráfaga","Controlled disconnection · one burst"),RadioIllustration.SCAN,()->open("deauth"));
+        if(all)row("OneShot · WPS",t("Pixie Dust, PIN, botón WPS o fuerza bruta","Pixie Dust, PIN, WPS button or brute force"),RadioIllustration.SCAN,()->a.wps.landing());
         return true;
     }
     private void open(String mode){
