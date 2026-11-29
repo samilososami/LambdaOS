@@ -56,11 +56,11 @@ final class UsbIrTransport {
                 sessionDevice = device;
                 Thread.sleep(250);
                 drain(sessionConnection, sessionEndpoints.in);
-                if (!command(sessionConnection, sessionEndpoints, 'L', null)) { closeSession(); return "El adaptador IR no aceptó IDLE."; }
-                Thread.sleep(120);
-                if (!command(sessionConnection, sessionEndpoints, 'S', null)) { closeSession(); return "El adaptador IR no aceptó SEND."; }
-                Thread.sleep(250);
             }
+            if (!command(sessionConnection, sessionEndpoints, 'L', null)) { closeSession(); return "El adaptador IR no aceptó IDLE."; }
+            Thread.sleep(100);
+            if (!command(sessionConnection, sessionEndpoints, 'S', null)) { closeSession(); return "El adaptador IR no aceptó SEND."; }
+            Thread.sleep(150);
             byte[] data = new byte[1 + encodedLength(pattern)];
             data[0] = 0;
             int at = 1;

@@ -10,7 +10,7 @@
     {
       "path": "alpha/apps/Lambda/AndroidManifest.xml",
       "bytes": 5357,
-      "sha256": "3cd12a5df48582b0d9d62f5ebb96ed6470335a7cda980ed2a60d198614e6e3f5"
+      "sha256": "a69a852f8c2a2835629a4bd9536d5f6c30f5a89a2eccc8cb66063ec2900391ca"
     },
     {
       "path": "alpha/apps/Lambda/HANDSHAKE-DESIGN.md",
@@ -280,7 +280,7 @@
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreEngine.java",
       "bytes": 73588,
-      "sha256": "b4a259ae14a62238c3cf5fe7019d6b685a6c2ec7fdd7544580d41d7774fb09a6"
+      "sha256": "c8f3d1aa1f4120dfe2409575924e5e04c083124f9141a8e72568757142621656"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreProvider.java",
@@ -354,8 +354,8 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/IrUi.java",
-      "bytes": 19090,
-      "sha256": "183953f1e3d7e2c5af01639ce960a50f9f242cf5ab2cb012c5e4f406df20d74f"
+      "bytes": 19462,
+      "sha256": "cf8deabc4943ddd6e2ab5da5969664deb7084985fec979d3f5ae3efa30660c77"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/LambdaDeviceAdmin.java",
@@ -419,8 +419,8 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/UsbIrTransport.java",
-      "bytes": 8043,
-      "sha256": "660ffdd786a524387371e8d538572195fc83e2ed35327bb68d444a3fb835d0ee"
+      "bytes": 8027,
+      "sha256": "aecd5e62f4882ecb999662a551d2c903c23f75bac48480b7b28b50b3ed4f8d9f"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/VerifiedWifiUi.java",
@@ -1719,8 +1719,8 @@
     },
     {
       "path": "alpha/docs/infrared-2026-11-29.md",
-      "bytes": 3309,
-      "sha256": "4811482dc6e3cae786ef5eb8b35e219f311558e096250193ad5a4d35a3cb3a80"
+      "bytes": 3307,
+      "sha256": "38f9d1007edfc116d2a6fb4ea8f47c3bf6087ebd11eaf0652a6e013864cb1b2c"
     },
     {
       "path": "alpha/docs/ir-irdb-license.txt",

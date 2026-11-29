@@ -31,6 +31,7 @@ final class IrUi {
     private JSONArray models = new JSONArray();
     private int modelIndex;
     private String status = "";
+    private volatile boolean sending;
     private boolean receiverRegistered;
     private final BroadcastReceiver usbReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -325,10 +326,15 @@ final class IrUi {
         if (array == null) { status = a.tr("Patrón inválido.", "Invalid pattern."); a.notice(status); return; }
         int[] pattern = new int[array.length()];
         for (int i = 0; i < array.length(); i++) pattern[i] = array.optInt(i);
-        String error = controller.transmit(signal.optInt("frequency", 38000), pattern);
-        if (error != null) { status = error; a.notice(error); }
-        else { status = a.tr("Enviado: ", "Sent: ") + name; a.notice(status); }
-        render();
+        if (sending) { a.notice(a.tr("Espera al envío anterior…", "Wait for the previous send…")); return; }
+        sending = true;
+        status = a.tr("Enviando ", "Sending ") + name + "…";
+        final int frequency = signal.optInt("frequency", 38000);
+        new Thread(() -> {
+            String error = controller.transmit(frequency, pattern);
+            final String message = error != null ? error : a.tr("Enviado: ", "Sent: ") + name;
+            a.runOnUiThread(() -> { sending = false; status = message; a.notice(message); });
+        }, "IrTransmit").start();
     }
 
     private void copyRemote() {
