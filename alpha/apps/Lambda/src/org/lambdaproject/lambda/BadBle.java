@@ -192,7 +192,7 @@ final class BadBle implements BluetoothProfile.ServiceListener {
         if(hid==null||target==null)return false;
         byte[] down={(byte)mod,0,(byte)code,0,0,0,0,0};
         boolean ok=hid.sendReport(target,0,down);
-        sleep(keyDelayMs);
+        sleep(Math.max(12,keyDelayMs));
         hid.sendReport(target,0,new byte[8]);
         return ok;
     }

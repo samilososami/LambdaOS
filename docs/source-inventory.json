@@ -10,7 +10,7 @@
     {
       "path": "alpha/apps/Lambda/AndroidManifest.xml",
       "bytes": 4959,
-      "sha256": "abe39e18006a0dc49758c14f45d823f00caf6f8bc7c724e43ea3e5b68f0f9f2a"
+      "sha256": "7feb1cf15131cee6eff57fbf66cf05827882dab4966ec600945770f833ed1878"
     },
     {
       "path": "alpha/apps/Lambda/HANDSHAKE-DESIGN.md",
@@ -214,8 +214,8 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/BadBle.java",
-      "bytes": 14916,
-      "sha256": "14788f4cce775816846364c8d4df19f2ca57e764a89ce075438d4a103120aabe"
+      "bytes": 14929,
+      "sha256": "2c233edb2a105044eeafc41e339aad8ac121bb686b4886c2628290804e0dbaa5"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/BadBleJob.java",
@@ -275,7 +275,7 @@
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreEngine.java",
       "bytes": 69466,
-      "sha256": "90686f9eb158554fb62b040706dbcfa656a35bc77f2e1aae47a8dcff7e729946"
+      "sha256": "b7ad0258da7daff88eb25c74a68a596097214a23f71138f0c11f758eaf2a70f6"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreProvider.java",
@@ -1629,8 +1629,8 @@
     },
     {
       "path": "alpha/docs/bluetooth-badble-2026-11-29.md",
-      "bytes": 4796,
-      "sha256": "23c191be82fb9d763b9c3c5ca491c1e394f6fb18d1865066ec5d9b3e870bdeb8"
+      "bytes": 4925,
+      "sha256": "882030a096679e8c9b0a51de3fc7c2bd11b295863ad82190b34697dfe4510320"
     },
     {
       "path": "alpha/docs/bluetooth-bluez-sdp-2026-11-29.md",
