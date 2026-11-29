@@ -1614,8 +1614,8 @@
     },
     {
       "path": "alpha/docs/bluetooth-badble-2026-11-29.md",
-      "bytes": 2313,
-      "sha256": "de91f63b1e7765c83bf0af297e1c93127b77be59f0f84e811037eb6f0b3f0b20"
+      "bytes": 2485,
+      "sha256": "563a844486613dcbcbe10651a3f72ee07d055edd825837cdbcae0897258012e0"
     },
     {
       "path": "alpha/docs/bluetooth-bluez-sdp-2026-11-29.md",
@@ -1640,7 +1640,7 @@
     {
       "path": "alpha/docs/bluetooth-vulnerability-scanner-2026-11-29.md",
       "bytes": 3382,
-      "sha256": "80c224827aff3623ad658bb51dc37a84ee679c94b0a42545d71a81ff23fd7701"
+      "sha256": "a83eaf84960d22a25620e93a243b9b7c6cfafde36120372904fcb4dee18001a2"
     },
     {
       "path": "alpha/docs/bluetooth-vulnerability-test-2026-11-28.md",

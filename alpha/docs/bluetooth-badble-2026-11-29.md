@@ -18,18 +18,20 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
 - `BadBle.java`: `BluetoothHidDevice.registerApp` con descriptor de teclado boot, callback de
   conexión, parser DuckyScript y reports de 8 bytes (modificadores + hasta 6 teclas).
 - `BadBleUi.java`: ficha con estado, **nombre BadBLE editable dentro de la propia herramienta**
-  (por defecto `LambdaBLE`), activación del teclado HID, hosts emparejados, botón para hacerse
-  visible 120 s, editor de payload, confirmación y parada. Al salir se restaura el nombre global.
+  (por defecto `LambdaBLE`), activación del teclado HID, hosts emparejados con refresco automático
+  al emparejar/conectar, botón de visibilidad 120 s, editor de payload con **sugerencias grises** de
+  DuckyScript y **delay entre teclas configurable (5–200 ms)**, confirmación y parada. Al salir se
+  restaura el nombre global.
 - DuckyScript soportado: `STRING`, `DELAY`/`WAIT`, `DEFAULT_DELAY`, `REM`/`#`, `ENTER`, `TAB`,
   `ESC`, `SPACE`, `BACKSPACE`, `DELETE`, `HOME`, `END`, `PAGEUP`, `PAGEDOWN`, flechas, `F1–F12`,
   modificadores `CTRL/SHIFT/ALT/GUI` y combinaciones (p. ej. `GUI r`).
-- Límites: 8 KiB de payload, 600 líneas, 120 s, una tecla cada ~18 ms; nada de background:
+- Límites: 8 KiB de payload, 600 líneas, 120 s, delay 5–200 ms (18 ms por defecto; para más, `WAIT`); nada de background:
   el S10 debe estar en primer plano y el host ya emparejado. No hay pairing silencioso.
 
 ## Estado y prueba
 
-- `0.2.0-operator.68` (versionCode 88), APK sha256
-  `d2fd54c9c1d39eec2acf696f9ff6114dde5fc3dd94e39c3251b4e2bf4b853a44`.
+- `0.2.0-operator.70` (versionCode 90), APK sha256
+  `6e1bed05178bc84ca975c5613a32bab667d45f0801348b37bc239bdbc21e75c8`.
 - Verificado: la ficha abre, registra el perfil HID (`Teclado HID activo`), el PC descubre el S10
   como `LambdaOperator` y aparece el botón de visibilidad.
 - **Pendiente**: completar el pairing desde el host y validar la inyección real. El S23U veía el
