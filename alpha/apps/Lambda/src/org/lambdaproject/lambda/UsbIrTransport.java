@@ -5,36 +5,39 @@ import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
 import android.hardware.usb.UsbEndpoint;
 import android.hardware.usb.UsbInterface;
-import android.hardware.usb.UsbConfiguration;
 import android.hardware.usb.UsbManager;
 import android.util.Log;
 
-import java.io.ByteArrayOutputStream;
-import java.util.Locale;
+import java.util.Arrays;
 
-/** Tiqiaa TView bulk protocol (VID 10c4/045e, PID 8468).
- *
- * The transmitter uses ST...EN command frames. Before sending timings it needs
- * an IDLE ('L') and SEND ('S') command, then a DATA ('D') command containing
- * 16us ticks, followed by IDLE again. Each report uses a 5-byte header and
- * 56-byte fragments. This is transmit-only; learning is separate. */
+/** Tiqiaa Tview bulk transport, following the vendor capture flow:
+ * poll (ST seq L EN) -> send-header (ST seq S EN) -> IR data
+ * (ST seq D freqIndex RLE EN) -> wait for the post-emission reply.
+ * Reports are 61-byte HID output frames; control frame cmd byte is literal 1/2,
+ * data frames use a shared 1..15 cmd id, and the ST sequence advances globally. */
 final class UsbIrTransport {
     static final String ACTION_PERMISSION = "org.lambdaproject.lambda.IR_USB_PERMISSION";
     private static final int PID = 0x8468;
     private static final int VID_1 = 0x10c4;
     private static final int VID_2 = 0x045e;
     private static final int CHUNK = 0x38;
+    private static final int REPORT = 61;
+    private static int sequence = 0;
     private static int commandId = 0;
-    private static int packetIndex = 0;
     private static UsbDeviceConnection sessionConnection;
     private static UsbDevice sessionDevice;
     private static Endpoints sessionEndpoints;
+    private static final int[] CARRIERS = {
+        38000,37900,37917,36000,40000,39700,35750,36400,36700,37000,
+        37700,38380,38400,38462,38740,39200,42000,43600,44000,33000,
+        33500,34000,34500,35000,40500,41000,41500,42500,43000,45000
+    };
 
     private UsbIrTransport() {}
 
     static boolean isTiqiaa(UsbDevice device) {
-        if (device == null || device.getProductId() != PID) return false;
-        return device.getVendorId() == VID_1 || device.getVendorId() == VID_2;
+        return device != null && device.getProductId() == PID
+            && (device.getVendorId() == VID_1 || device.getVendorId() == VID_2);
     }
 
     static synchronized String transmit(UsbManager manager, UsbDevice device, int frequency, int[] pattern) {
@@ -48,34 +51,42 @@ final class UsbIrTransport {
                 if (sessionConnection == null) return "No se pudo abrir el adaptador IR.";
                 sessionEndpoints = findEndpoints(device);
                 if (sessionEndpoints == null) { closeSession(); return "El adaptador no expone endpoints bulk compatibles."; }
-                if (device.getConfigurationCount() > 0)
-                    try { sessionConnection.setConfiguration(device.getConfiguration(0)); } catch (Exception ignored) {}
                 if (!sessionConnection.claimInterface(sessionEndpoints.interface_, true)) {
                     closeSession(); return "No se pudo reclamar la interfaz USB IR.";
                 }
                 sessionDevice = device;
-                Thread.sleep(250);
-                drain(sessionConnection, sessionEndpoints.in);
             }
-            if (!command(sessionConnection, sessionEndpoints, 'L', null)) { closeSession(); return "El adaptador IR no aceptó IDLE."; }
-            Thread.sleep(100);
-            if (!command(sessionConnection, sessionEndpoints, 'S', null)) { closeSession(); return "El adaptador IR no aceptó SEND."; }
-            Thread.sleep(150);
-            byte[] data = new byte[1 + encodedLength(pattern)];
-            data[0] = 0;
-            int at = 1;
-            for (int i = 0; i < pattern.length; i++) {
-                int ticks = Math.max(1, Math.abs(pattern[i]) / 16);
-                boolean mark = (i & 1) == 0;
-                while (ticks > 0) {
-                    int part = Math.min(0x7f, ticks);
-                    ticks -= part;
-                    data[at++] = (byte)(part | (mark ? 0x80 : 0));
+            // Vendor flow: poll (may repeat), then send-header. The send-header must ACK.
+            for (int i = 0; i < 1; i++) {
+                writeControl(sessionConnection, sessionEndpoints, (byte)0x01, 'L');
+                waitReply(sessionConnection, sessionEndpoints, 500);
+            }
+            writeControl(sessionConnection, sessionEndpoints, (byte)0x02, 'S');
+            if (!waitReply(sessionConnection, sessionEndpoints, 500)) {
+                closeSession();
+                return "El adaptador IR no confirmó SEND; reconecta el dongle.";
+            }
+            byte[] payload = irPayload(pattern, frequencyIndex(frequency));
+            int id = nextCommandId();
+            int frames = (payload.length + CHUNK - 1) / CHUNK;
+            for (int i = 0; i < frames; i++) {
+                int offset = i * CHUNK;
+                int take = Math.min(CHUNK, payload.length - offset);
+                byte[] frame = new byte[5 + take];
+                frame[0] = 0x02;
+                frame[1] = (byte)(take + 3);
+                frame[2] = (byte)id;
+                frame[3] = (byte)frames;
+                frame[4] = (byte)(i + 1);
+                System.arraycopy(payload, offset, frame, 5, take);
+                if (!writeReport(sessionConnection, sessionEndpoints.out, frame)) {
+                    closeSession();
+                    return "Falló la escritura de los timings IR.";
                 }
             }
-            if (!command(sessionConnection, sessionEndpoints, 'D', data)) { closeSession(); return "El adaptador IR no aceptó los timings."; }
-            Thread.sleep(80);
-            command(sessionConnection, sessionEndpoints, 'L', null);
+            if (!waitReply(sessionConnection, sessionEndpoints, 3000)) {
+                return "IR enviado, pero el dongle no confirmó la emisión.";
+            }
             return null;
         } catch (Exception error) {
             closeSession();
@@ -83,21 +94,76 @@ final class UsbIrTransport {
         }
     }
 
-    private static void closeSession() {
-        if (sessionConnection != null) {
-            try { if (sessionEndpoints != null) sessionConnection.releaseInterface(sessionEndpoints.interface_); } catch (Exception ignored) {}
-            try { sessionConnection.close(); } catch (Exception ignored) {}
-        }
-        sessionConnection = null; sessionDevice = null; sessionEndpoints = null;
+    private static int nextSequence() {
+        sequence = (sequence + 1) & 0xff;
+        if (sequence == 0) sequence = 1;
+        return sequence;
     }
 
-    private static int encodedLength(int[] pattern) {
-        int length = 0;
-        for (int i = 0; i < pattern.length; i++) {
-            int ticks = Math.max(1, Math.abs(pattern[i]) / 16);
-            length += (ticks + 0x7e) / 0x7f;
+    private static int nextCommandId() {
+        commandId = commandId + 1;
+        if (commandId >= 0x10) commandId = 1;
+        return commandId;
+    }
+
+    private static void writeControl(UsbDeviceConnection connection, Endpoints endpoints, byte headerId, char letter) {
+        int seq = nextSequence();
+        byte[] frame = new byte[] {0x02,0x09,headerId,0x01,0x01,'S','T',(byte)seq,(byte)letter,'E','N'};
+        if (!writeReport(connection, endpoints.out, frame)) throw new IllegalStateException("control write failed");
+    }
+
+    private static boolean waitReply(UsbDeviceConnection connection, Endpoints endpoints, long timeoutMs) {
+        byte[] buffer = new byte[64];
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < deadline) {
+            int read = connection.bulkTransfer(endpoints.in, buffer, buffer.length, 150);
+            if (read > 0) {
+                Log.i("LambdaIR", "reply " + read + " bytes: " + hex(buffer, Math.min(read, 16)));
+                return true;
+            }
         }
-        return length;
+        Log.w("LambdaIR", "no reply");
+        return false;
+    }
+
+    private static byte[] irPayload(int[] pattern, int frequencyIndex) {
+        java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
+        body.write('S'); body.write('T'); body.write(nextSequence()); body.write('D');
+        body.write(frequencyIndex & 0xff);
+        for (int i = 0; i < pattern.length; i++) {
+            boolean mark = (i & 1) == 0;
+            int units = Math.max(1, (Math.abs(pattern[i]) + 8) >> 4);
+            while (units > 0x7f) {
+                body.write(mark ? 0xff : 0x7f);
+                units -= 0x7f;
+            }
+            body.write((mark ? 0x80 : 0x00) | (units & 0x7f));
+        }
+        body.write('E'); body.write('N');
+        return body.toByteArray();
+    }
+
+    private static int frequencyIndex(int hz) {
+        if (hz < 1000) return 0;
+        int best = 0, distance = Integer.MAX_VALUE;
+        for (int i = 0; i < CARRIERS.length; i++) {
+            int d = Math.abs(CARRIERS[i] - hz);
+            if (d < distance) { best = i; distance = d; }
+        }
+        return best;
+    }
+
+    private static boolean writeReport(UsbDeviceConnection connection, UsbEndpoint endpoint, byte[] data) {
+        byte[] report = data.length == REPORT ? data : Arrays.copyOf(data, REPORT);
+        int written = connection.bulkTransfer(endpoint, report, report.length, 800);
+        Log.i("LambdaIR", "bulk out " + written + "/" + report.length + " logical=" + data.length);
+        return written == report.length;
+    }
+
+    private static String hex(byte[] data, int length) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < length; i++) out.append(String.format("%02x", data[i] & 0xff));
+        return out.toString();
     }
 
     private static final class Endpoints {
@@ -110,62 +176,25 @@ final class UsbIrTransport {
     private static Endpoints findEndpoints(UsbDevice device) {
         for (int i = 0; i < device.getInterfaceCount(); i++) {
             UsbInterface intf = device.getInterface(i);
-            UsbEndpoint out = null;
-            UsbEndpoint in = null;
+            UsbEndpoint out = null, in = null;
             for (int e = 0; e < intf.getEndpointCount(); e++) {
-                UsbEndpoint endpoint = intf.getEndpoint(e);
-                if (endpoint.getType() != UsbConstants.USB_ENDPOINT_XFER_BULK) continue;
-                if (endpoint.getDirection() == UsbConstants.USB_DIR_OUT && out == null) out = endpoint;
-                if (endpoint.getDirection() == UsbConstants.USB_DIR_IN && in == null) in = endpoint;
+                UsbEndpoint ep = intf.getEndpoint(e);
+                if (ep.getType() != UsbConstants.USB_ENDPOINT_XFER_BULK) continue;
+                if (ep.getDirection() == UsbConstants.USB_DIR_OUT && out == null) out = ep;
+                if (ep.getDirection() == UsbConstants.USB_DIR_IN && in == null) in = ep;
             }
             if (out != null && in != null) return new Endpoints(intf, out, in);
         }
         return null;
     }
 
-    private static boolean command(UsbDeviceConnection connection, Endpoints endpoints, char type, byte[] payload) {
-        int id = ++commandId;
-        int packet = ++packetIndex;
-        commandId = id;
-        packetIndex = packet;
-        ByteArrayOutputStream inner = new ByteArrayOutputStream();
-        inner.write(id);
-        inner.write(type);
-        if (payload != null) inner.write(payload, 0, payload.length);
-        ByteArrayOutputStream frame = new ByteArrayOutputStream();
-        frame.write('S'); frame.write('T');
-        byte[] innerBytes = inner.toByteArray();
-        frame.write(innerBytes, 0, innerBytes.length);
-        frame.write('E'); frame.write('N');
-        byte[] all = frame.toByteArray();
-        int fragments = (all.length + CHUNK - 1) / CHUNK;
-        for (int i = 0; i < fragments; i++) {
-            int offset = i * CHUNK;
-            int take = Math.min(CHUNK, all.length - offset);
-            byte[] out = new byte[5 + take];
-            out[0] = 0x02;
-            out[1] = (byte)(take + 3);
-            out[2] = (byte)packet;
-            out[3] = (byte)fragments;
-            out[4] = (byte)(i + 1);
-            System.arraycopy(all, offset, out, 5, take);
-            if (!write(connection, endpoints.out, out)) return false;
-        }
-        drain(connection, endpoints.in);
-        return true;
-    }
+    static synchronized void close() { closeSession(); }
 
-    private static boolean write(UsbDeviceConnection connection, UsbEndpoint endpoint, byte[] data) {
-        int written = connection.bulkTransfer(endpoint, data, data.length, 800);
-        Log.i("LambdaIR", "bulk out " + written + "/" + data.length);
-        return written == data.length;
-    }
-
-    private static void drain(UsbDeviceConnection connection, UsbEndpoint endpoint) {
-        byte[] buffer = new byte[Math.max(64, endpoint.getMaxPacketSize())];
-        for (int i = 0; i < 8; i++) {
-            int read = connection.bulkTransfer(endpoint, buffer, buffer.length, 30);
-            if (read <= 0) break;
+    private static void closeSession() {
+        if (sessionConnection != null) {
+            try { if (sessionEndpoints != null) sessionConnection.releaseInterface(sessionEndpoints.interface_); } catch (Exception ignored) {}
+            try { sessionConnection.close(); } catch (Exception ignored) {}
         }
+        sessionConnection = null; sessionDevice = null; sessionEndpoints = null;
     }
 }
