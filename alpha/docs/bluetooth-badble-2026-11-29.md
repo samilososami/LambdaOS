@@ -30,8 +30,8 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
 
 ## Estado y prueba
 
-- - `0.2.0-operator.88` (versionCode 108), APK sha256
-  `a1d225305a555bec2fcc4cfe07cd30957bed467f81e94430153af27c51a66475`.
+- - `0.2.0-operator.90` (versionCode 110), APK sha256
+  `0880dc90da00c825c6cbe57246cb7ccb06f95f72533351a504ff4b03510ed1d2`.
 - Verificado: la ficha abre, registra el perfil HID (`Teclado HID activo`), el PC descubre el S10
   como `LambdaOperator` y aparece el botón de visibilidad.
 - **Pendiente**: validar una inyección de teclas real en el host (el puente Core se probó con `WAIT`,

@@ -64,3 +64,10 @@ diálogo** con la app actual. Para automatizarlo habría que instalar Lambda com
   `Ctrl+Enter` no se pueden distinguir de forma fiable; se usa `Ctrl-E` para editar. El modo raw
   permite que `^S`/`^K` lleguen a curses sin que el terminal los intercepte. `Ctrl+C`
   cancela el diálogo de guardado. Los guardados quedan restringidos a `/sdcard/DuckyScript`.
+
+## Web CLI
+
+- `https://lambdaos.samilososami.com/cli` (WebUSB, sin backend).
+- Al conectar USB, Core pide autorización en el S10 con una notificación:
+  `El ordenador conectado solicita acceder a CLI web`; el navegador espera a `allowed`.
+- La terminal web es genérica: `status`, `tools`, `run <tool>`, `hosts`, y el editor DuckyScript.

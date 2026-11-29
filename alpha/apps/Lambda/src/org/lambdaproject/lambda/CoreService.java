@@ -116,6 +116,15 @@ public final class CoreService extends Service {
                     }
                     break;
                 }
+                case "web_cli_allow":case "web_cli_deny":{
+                    String request=i.getStringExtra("request");
+                    if(request!=null&&!request.isEmpty()){
+                        CoreEngine.get(this).decideWebCli(request,i.getAction().equals("web_cli_allow")?"allowed":"denied");
+                        cancelWebCliPrompt(this,request);
+                    }
+                    refresh();
+                    break;
+                }
                 case "connect_allow":case "connect_trust":case "connect_deny":{
                     String host=i.getStringExtra("host");
                     if(host!=null&&!host.isEmpty()){
@@ -199,6 +208,36 @@ public final class CoreService extends Service {
     static void cancelConnectPrompt(Context c,String host){
         c.getSystemService(NotificationManager.class).cancel(connectNotificationId(host));
     }
+    /** Consent prompt shown on the S10 before a browser WebUSB CLI session is accepted. */
+    static void showWebCliPrompt(Context c,String request,String client,String origin){
+        NotificationManager nm=c.getSystemService(NotificationManager.class);
+        NotificationChannel channel=new NotificationChannel(CHANNEL_CONNECT,"Conexiones LEX",NotificationManager.IMPORTANCE_HIGH);
+        channel.setDescription("Solicitudes de conexión desde Lambda CLI web");
+        nm.createNotificationChannel(channel);
+        String text="El ordenador conectado solicita acceder a CLI web";
+        String detail=text+"\n"+client+(origin.isEmpty()?"":" · "+origin);
+        PendingIntent allow=PendingIntent.getService(c,requestCode(request,1),
+            new Intent(c,CoreService.class).setAction("web_cli_allow").putExtra("request",request),
+            PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent deny=PendingIntent.getService(c,requestCode(request,2),
+            new Intent(c,CoreService.class).setAction("web_cli_deny").putExtra("request",request),
+            PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        nm.notify(webCliNotificationId(request),new Notification.Builder(c,CHANNEL_CONNECT)
+            .setSmallIcon(R.drawable.ic_core)
+            .setContentTitle("Solicitud de CLI web")
+            .setContentText(text)
+            .setStyle(new Notification.BigTextStyle().bigText(detail))
+            .setAutoCancel(false).setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setCategory(Notification.CATEGORY_MESSAGE)
+            .addAction(new Notification.Action.Builder(null,"Permitir",allow).build())
+            .addAction(new Notification.Action.Builder(null,"Denegar",deny).build())
+            .build());
+    }
+    static void cancelWebCliPrompt(Context c,String request){
+        c.getSystemService(NotificationManager.class).cancel(webCliNotificationId(request));
+    }
+    private static int webCliNotificationId(String request){return 4000+(request.hashCode()&0x3ff);}
     private static int connectNotificationId(String host){return 3000+(host.hashCode()&0x3ff);}
     private static int requestCode(String host,int action){return (host.hashCode()&0x0fffffff)*4+action;}
 }

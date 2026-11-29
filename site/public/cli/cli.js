@@ -8,9 +8,7 @@
   const usbButton = $("usbConnect");
   const usbDisconnect = $("usbDisconnect");
   const usbState = $("usbState");
-  const deviceLine = $("deviceLine");
-  const hostsBox = $("hosts");
-  const dot = $("dot");
+  const terminalAuth = $("terminalAuth");
   const editor = $("editor");
   const editorText = $("editorText");
   const editorStatus = $("editorStatus");
@@ -24,8 +22,9 @@
     /_/    \__________\    ADB bridge to Lambda Core
 `;
   const COMMANDS = [
-    "bluetooth.badble", "status", "select", "connect", "disconnect",
-    "editor", "clear", "help", "exit", "--host", "--payload", "--keys-interval",
+    "status", "tools", "catalog", "run", "call", "hosts", "select", "connect",
+    "disconnect", "editor", "clear", "help", "exit", "--host", "--payload",
+    "--keys-interval", "--json",
   ];
 
   // Keep the raw ADB shell inside this closure. The page only exposes
@@ -58,6 +57,7 @@
 
   const state = {
     device: null,
+    authorized: false,
     devices: [],
     selected: new Set(JSON.parse(localStorage.getItem("lambda-cli-selected") || "[]")),
     editorHosts: [],
@@ -103,20 +103,28 @@
 
   function updateUsb() {
     const connected = Boolean(state.device);
-    usbState.textContent = connected ? "USB connected" : "USB not connected";
+    usbState.textContent = connected ? (state.authorized ? "USB authorized" : "Waiting for S10 approval") : "USB not connected";
     usbDisconnect.hidden = !connected;
     usbButton.disabled = connected;
-    deviceLine.textContent = connected
-      ? (window.LexAdb.deviceName() || "Android device") + " · authenticated ADB"
-      : "Connect the S10 with USB debugging enabled.";
-    dot.classList.toggle("on", connected);
+    terminalAuth.textContent = connected ? (state.authorized ? "S10 authorized" : "approve on S10") : "USB not connected";
     input.disabled = false;
-    $("quickStatus").disabled = !connected;
     $("terminalDevice").textContent = connected ? (window.LexAdb.deviceName() || "device") : "no device";
-    if (!connected) {
-      state.devices = [];
-      renderHosts();
+    if (!connected) state.devices = [];
+  }
+
+  async function requestWebCli() {
+    const request = await core("web_cli_request", {
+      client: "Lambda CLI Web", origin: location.origin,
+    }, true);
+    print("Approval requested on the S10: \"El ordenador conectado solicita acceder a CLI web\".", "dim");
+    for (let i = 0; i < 240; i++) {
+      const reply = await core("web_cli_status", { request_id: request.request_id }, true);
+      if (reply.state === "allowed") return;
+      if (reply.state === "denied") throw new Error("Access denied on the S10.");
+      if (reply.state === "expired") throw new Error("The approval request expired on the S10.");
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
+    throw new Error("Timed out waiting for S10 approval.");
   }
 
   async function connectUsb() {
@@ -130,8 +138,13 @@
     try {
       await window.LexAdb.connect();
       state.device = true;
+      state.authorized = false;
       updateUsb();
-      print("USB connected. Authorizing and reading Lambda Core…", "dim");
+      print("USB connected. Requesting access approval on the S10…", "dim");
+      await requestWebCli();
+      state.authorized = true;
+      updateUsb();
+      print("Approved on the S10. Reading Lambda Core…", "dim");
       await status();
       await listFiles();
       input.focus();
@@ -145,12 +158,14 @@
   async function disconnectUsb() {
     try { await window.LexAdb.close(); } catch (_) {}
     state.device = null;
+    state.authorized = false;
     updateUsb();
     print("USB disconnected.", "dim");
   }
 
-  async function core(method, args = {}) {
+  async function core(method, args = {}, exempt = false) {
     if (!state.device) throw new Error("Connect USB first.");
+    if (!state.authorized && !exempt) throw new Error("Approve this browser on the S10 first.");
     if (!window.LexAdb) throw new Error("WebUSB ADB client is unavailable.");
     const reply = await window.LexAdb.core(method, args);
     if (!reply || reply.ok === false) {
@@ -181,91 +196,53 @@
   }
 
   async function status() {
+    const reply = await core("status");
+    print("Lambda Core " + (reply.version || "?") + " · " + ((reply.tools || []).length) + " tools", "accent");
+    print("pid " + (reply.pid ?? "?") + " · active jobs " + (reply.active ?? "?"));
+    print("privilege: " + (reply.privilege || "allowlisted Core operations"), "dim");
+  }
+
+  async function refreshHosts(show = false) {
     const reply = await core("badble_status");
     state.devices = (reply.result && reply.result.devices) || [];
     for (const address of [...state.selected]) {
-      if (!state.devices.some((d) => d.address.toLowerCase() === address.toLowerCase())) {
-        state.selected.delete(address);
-      }
+      if (!state.devices.some((d) => d.address.toLowerCase() === address.toLowerCase())) state.selected.delete(address);
     }
     saveSelected();
-    print("Hosts:");
-    if (!state.devices.length) print("No devices connected", "dim");
-    for (const device of state.devices) {
-      const name = device.name || device.address;
-      const mark = state.selected.has(device.address.toLowerCase()) ? " *" : "";
-      const live = device.connected ? " [connected]" : "";
-      print(name + mark + live, device.connected ? "ok" : "");
-    }
-    if (state.selected.size) print("selected: " + [...state.selected].join(", "), "dim");
-    renderHosts();
-  }
-
-  function renderHosts() {
-    hostsBox.replaceChildren();
-    if (!state.devices.length) {
-      const empty = document.createElement("p");
-      empty.className = "muted";
-      empty.textContent = "No status yet. Run status after connecting USB.";
-      hostsBox.appendChild(empty);
-      return;
-    }
-    for (const device of state.devices) {
-      const row = document.createElement("button");
-      row.type = "button";
-      row.className = "host-row" +
-        (state.selected.has(device.address.toLowerCase()) ? " selected" : "") +
-        (device.connected ? " connected" : "");
-      const name = document.createElement("span");
-      name.className = "host-name";
-      name.textContent = device.name || device.address;
-      const status = document.createElement("span");
-      status.className = "host-state";
-      status.textContent = device.connected ? "connected" : "paired";
-      row.append(name, status);
-      row.addEventListener("click", () => {
-        const key = device.address.toLowerCase();
-        if (state.selected.has(key)) state.selected.delete(key);
-        else state.selected.add(key);
-        saveSelected();
-        renderHosts();
-      });
-      hostsBox.appendChild(row);
-    }
-  }
-
-  async function submit(tool, args, progress) {
-    const reply = await core("submit", { tool, args, request_id: "web-" + Date.now() });
-    const id = reply.job.id;
-    let last = "";
-    for (let i = 0; i < 320; i++) {
-      const jobReply = await core("get", { id });
-      const job = jobReply.job;
-      const message = job.progress && (job.progress.status || job.progress.profile);
-      if (message && message !== last) {
-        print(message, "dim");
-        last = message;
-        if (progress) progress(message);
+    if (show) {
+      print("HID hosts:");
+      if (!state.devices.length) print("No devices connected", "dim");
+      for (const device of state.devices) {
+        print((device.name || device.address) +
+          (state.selected.has(device.address.toLowerCase()) ? " *" : "") +
+          (device.connected ? " [connected]" : ""), device.connected ? "ok" : "");
       }
-      if (!["queued", "running"].includes(job.state)) return job;
-      await new Promise((resolve) => setTimeout(resolve, 250));
     }
-    throw new Error("job timeout");
+    return state.devices;
+  }
+
+  async function tools() {
+    const reply = await core("catalog");
+    state.toolNames = (reply.tools || []).map((entry) => entry.name);
+    for (const entry of reply.tools || []) {
+      print(entry.name + "  —  " + (entry.effect || "Core operation"));
+    }
   }
 
   async function selectHosts(names) {
+    await refreshHosts();
     if (!names.length) {
-      await status();
+      await refreshHosts(true);
       return;
     }
     const hosts = findHosts(names);
     state.selected = new Set(hosts.map((host) => host.address.toLowerCase()));
     saveSelected();
-    renderHosts();
-    await status();
+    await refreshHosts(true);
   }
 
   async function connectHosts(names) {
+    await refreshHosts();
     const hosts = names.length ? findHosts(names) : selectedHosts();
     if (!hosts.length) throw new Error("select a host first or use connect <host>");
     for (const host of hosts) {
@@ -274,13 +251,13 @@
         address: host.address, name: "LambdaBLE", authorized: true,
       });
     }
-    await status();
+    await refreshHosts(true);
   }
 
   async function disconnectHosts() {
     print("Stopping BadBLE session…", "dim");
     await submit("bluetooth.badble_disconnect", {});
-    await status();
+    await refreshHosts(true);
   }
 
   function parsePayload(hosts, payload, interval) {
@@ -405,17 +382,58 @@
   }
 
   function help() {
-    print("commands", "accent");
-    print("  status                         paired and connected hosts");
-    print("  select <host> [host...]        choose one or more hosts");
-    print("  connect <host>                 connect from the S10");
-    print("  disconnect                     stop the Core BadBLE session");
-    print("  bluetooth.badble --host s23u --payload \"STRING hola\\nENTER\"");
-    print("  bluetooth.badble --host s23u --payload LambduckyScript.txt");
-    print("  bluetooth.badble --payload     open the payload editor");
-    print("  editor                         open the payload editor");
+    print("Lambda CLI · Core terminal", "accent");
+    print("  status                         Core version, tools and active jobs");
+    print("  tools                          list every allowlisted Core tool");
+    print("  run <tool> [--key value]       submit any Core tool");
+    print("  run wifi.scan                  examples: wifi.scan, system.capabilities");
+    print("  run bluetooth.scan_all --seconds 12");
+    print("  run <tool> --json '{\"authorized\":true,\"address\":\"AA:BB:...\"}'");
+    print("  hosts                          BadBLE paired/connected hosts");
+    print("  select <host> · connect <host> · disconnect");
+    print("  editor                         DuckyScript payload buffer");
     print("  clear · help · exit", "dim");
-    print("  ↑/↓ history · Tab completes commands and hosts", "dim");
+    print("  ↑/↓ history · Tab completes commands, tools and hosts", "dim");
+  }
+
+  function scalar(value) {
+    if (value === "true") return true;
+    if (value === "false") return false;
+    if (value === "null") return null;
+    if (/^-?\d+(?:\.\d+)?$/.test(value)) return Number(value);
+    if (value.startsWith("{") || value.startsWith("[")) {
+      try { return JSON.parse(value); } catch (_) { throw new Error("invalid JSON value: " + value); }
+    }
+    return value;
+  }
+
+  function toolArgs(values) {
+    const args = {};
+    for (let i = 0; i < values.length; i++) {
+      const token = values[i];
+      if (!token.startsWith("--")) throw new Error("expected --key, got " + token);
+      if (token === "--json") {
+        if (!values[++i]) throw new Error("--json needs an object");
+        const extra = JSON.parse(values[i]);
+        if (!extra || Array.isArray(extra) || typeof extra !== "object") throw new Error("--json must be an object");
+        Object.assign(args, extra);
+      } else {
+        if (i + 1 >= values.length || values[i + 1].startsWith("--")) throw new Error(token + " needs a value");
+        args[token.slice(2)] = scalar(values[++i]);
+      }
+    }
+    return args;
+  }
+
+  async function runTool(tool, values) {
+    if (!tool) throw new Error("run needs a Core tool name");
+    const args = toolArgs(values);
+    const job = await submit(tool, args);
+    print("Result: " + job.state + (job.error ? " · " + job.error : ""), job.state === "completed" ? "ok" : "error");
+    if (job.result) {
+      const text = JSON.stringify(job.result, null, 2);
+      print(text.length > 12000 ? text.slice(0, 12000) + "\n…" : text, "dim");
+    }
   }
 
   async function runCommand(line) {
@@ -425,16 +443,20 @@
     if (!args.length) return;
     if (args[0] === "clear") { output.replaceChildren(); printBanner(); return; }
     if (args[0] === "help" || args[0] === "?") { help(); return; }
-    if (args[0] === "exit" || args[0] === "quit") { print("The web console stays open; use Disconnect to close USB.", "dim"); return; }
+    if (args[0] === "exit" || args[0] === "quit") { print("The web console stays open; use Disconnect USB to close the transport.", "dim"); return; }
     if (args[0] === "editor") { await openEditor(args.slice(1)); return; }
-    if (args[0] === "badble") args[0] = "bluetooth.badble";
-    if (args[0] === "bluetooth.badble") args.shift();
-    else if (!COMMANDS.includes(args[0])) throw new Error("unknown command: " + args[0]);
-
     if (args[0] === "status") { await status(); return; }
+    if (args[0] === "tools" || args[0] === "catalog") { await tools(); return; }
+    if (args[0] === "run" || args[0] === "call") { await runTool(args[1], args.slice(2)); return; }
+    if (args[0] === "hosts") { await refreshHosts(true); return; }
     if (args[0] === "select") { await selectHosts(args.slice(1)); return; }
     if (args[0] === "connect") { await connectHosts(args.slice(1)); return; }
     if (args[0] === "disconnect") { await disconnectHosts(); return; }
+    // Direct tool invocation is convenient for catalog names like system.capabilities.
+    if (args[0].includes(".") && args[0] !== "bluetooth.badble") { await runTool(args[0], args.slice(1)); return; }
+    if (args[0] === "badble") args[0] = "bluetooth.badble";
+    if (args[0] !== "bluetooth.badble") throw new Error("unknown command: " + args[0]);
+    args.shift();
 
     let hosts = [];
     let payload = null;
@@ -460,6 +482,7 @@
     if (!text.includes("\n") && (text.startsWith("/") || text.toLowerCase().endsWith(".txt"))) {
       text = await readRemoteFile(text);
     }
+    await refreshHosts();
     const targets = hosts.length ? findHosts(hosts) : selectedHosts();
     await runPayload(targets, text, interval);
   }
@@ -512,13 +535,6 @@
 
   usbButton.addEventListener("click", connectUsb);
   usbDisconnect.addEventListener("click", disconnectUsb);
-  $("quickStatus").addEventListener("click", () => submitLine("status"));
-  document.querySelectorAll("[data-command]").forEach((button) => {
-    button.addEventListener("click", () => {
-      input.value = button.dataset.command;
-      input.focus();
-    });
-  });
   editor.addEventListener("close", () => localStorage.setItem("lambda-cli-buffer", editorText.value));
   $("editorRun").addEventListener("click", async () => {
     const text = editorText.value;

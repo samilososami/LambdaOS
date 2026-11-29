@@ -29,41 +29,20 @@
       <p id="supportNote" class="note" hidden>WebUSB needs a Chromium browser over HTTPS. Open this page in Chrome or Edge on a desktop.</p>
     </section>
 
-    <section class="workspace">
+    <section class="console-area">
       <div class="terminal" aria-label="Lambda CLI terminal">
         <div class="terminal-bar">
           <span class="dot"></span><span class="dot"></span><span class="dot"></span>
           <span class="terminal-title">lambda-cli <em>·</em> <span id="terminalDevice">no device</span></span>
+          <span id="terminalAuth" class="terminal-auth">USB not connected</span>
         </div>
         <pre id="output" class="output" aria-live="polite"></pre>
         <form id="prompt" class="prompt" autocomplete="off">
           <span class="prompt-label">lambda-cli&gt;</span>
-          <input id="command" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Command" disabled>
+          <input id="command" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Command">
         </form>
       </div>
-
-      <aside class="side">
-        <section class="card">
-          <div class="card-head"><h2>Connection</h2><span id="dot" class="status-dot"></span></div>
-          <p id="deviceLine" class="muted">Connect the S10 with USB debugging enabled.</p>
-          <button id="quickStatus" class="button wide" type="button" disabled>Refresh hosts</button>
-        </section>
-
-        <section class="card">
-          <div class="card-head"><h2>Hosts</h2><span class="tag">Core</span></div>
-          <div id="hosts" class="hosts"><p class="muted">No status yet.</p></div>
-        </section>
-
-        <section class="card">
-          <div class="card-head"><h2>Quick commands</h2></div>
-          <button class="command-link" data-command="status">status</button>
-          <button class="command-link" data-command="select s23u">select s23u</button>
-          <button class="command-link" data-command="connect s23u">connect s23u</button>
-          <button class="command-link" data-command="bluetooth.badble --payload">open editor</button>
-        </section>
-
-        <p class="fine">Commands are allowlisted Core operations. This page never opens a raw root shell and never stores your ADB key in a server.</p>
-      </aside>
+      <p class="fine">Core commands only · <code>tools</code> lists the catalogue · <code>help</code> shows examples · WebUSB stays in this browser.</p>
     </section>
   </main>
 

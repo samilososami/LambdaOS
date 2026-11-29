@@ -34,6 +34,8 @@ final class CoreEngine {
     private final java.util.Set<String> trustedHosts=new java.util.HashSet<>();
     private final java.util.Map<String,String> connectStates=new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Map<String,Long> connectSince=new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<String,String> webCliStates=new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<String,Long> webCliSince=new java.util.concurrent.ConcurrentHashMap<>();
     private final ExecutorService executor=Executors.newSingleThreadExecutor();
     private final ConcurrentHashMap<String,Job> running=new ConcurrentHashMap<>();
     private CoreEngine(Context c) {
@@ -152,6 +154,24 @@ final class CoreEngine {
                 return new JSONObject().put("ok",true).put("host",host).put("trusted",trusted)
                     .put("state",trusted?"trusted":state==null?"none":state);
             }
+            case "web_cli_request": {
+                keys(r,"client","origin");
+                String client=r.optString("client","Web CLI"),origin=r.optString("origin","");
+                if(client.length()>80||origin.length()>200)throw new IllegalArgumentException("invalid_web_cli_identity");
+                String request="web-"+java.util.UUID.randomUUID().toString();
+                webCliStates.put(request,"pending");webCliSince.put(request,System.currentTimeMillis());
+                CoreService.showWebCliPrompt(context,request,client,origin);
+                return new JSONObject().put("ok",true).put("request_id",request).put("state","pending");
+            }
+            case "web_cli_status": {
+                keys(r,"request_id");
+                String request=id(r,"request_id");
+                String state=webCliStates.get(request);
+                long since=webCliSince.getOrDefault(request,0L);
+                if(state==null)return new JSONObject().put("ok",false).put("error","unknown_request");
+                if("pending".equals(state)&&System.currentTimeMillis()-since>120000){state="expired";webCliStates.put(request,state);}
+                return new JSONObject().put("ok",true).put("request_id",request).put("state",state);
+            }
             case "connect_forget": {
                 keys(r,"host");
                 String host=hostName(r.getString("host"));
@@ -203,7 +223,7 @@ final class CoreEngine {
             }
             case "catalog": keys(r); return catalog();
             case "status":
-                keys(r);return new JSONObject().put("ok",true).put("schema_version",1).put("version","0.2.0-operator.88")
+                keys(r);return new JSONObject().put("ok",true).put("schema_version",1).put("version","0.2.0-operator.90")
                     .put("pid",android.os.Process.myPid()).put("active",running.size()).put("tools",new JSONArray(Arrays.asList(TOOLS)))
                     .put("privilege","Android API + explicit allowlisted maintenance root worker; no arbitrary shell").put("storage","private SQLite; recent 200 jobs in list; receipts retained");
             case "badble_status": keys(r);return new JSONObject().put("ok",true).put("result",AuditTools.badbleStatusNow(context));
@@ -629,7 +649,7 @@ final class CoreEngine {
             else lock.acquire(job.tool().equals("crack.wpa")?3690000:job.tool().equals("wps.oneshot")?660000:job.tool().equals("bluetooth.spam")||job.tool().equals("bluetooth.flood")?1800000:job.tool().equals("bluetooth.audit_target")?180000:job.tool().equals("bluetooth.sdp")?120000:job.tool().equals("bluetooth.write_probe")?120000:job.tool().equals("bluetooth.badble")?180000:job.tool().equals("bluetooth.scan_all")?120000:job.tool().startsWith("system.")?3600000:job.tool().startsWith("radio.")||job.tool().equals("benchmark.wpa")?390000:65000);
             synchronized(this){job.record.put("state","running").put("started_ms",System.currentTimeMillis());save(job.record);}
             CoreService.update();
-            boolean maintenance=job.tool().equals("wps.oneshot")||job.tool().startsWith("radio.")||job.tool().startsWith("system.")||job.tool().equals("benchmark.wpa")||job.tool().equals("crack.wpa")||job.tool().equals("wifi.connect_verified")||job.tool().equals("bluetooth.spam")||job.tool().equals("bluetooth.flood")||job.tool().equals("bluetooth.sdp");
+            boolean maintenance=job.tool().equals("wps.oneshot")||job.tool().startsWith("radio.")||job.tool().equals("system.cooling")||job.tool().equals("system.heater")||job.tool().equals("system.desktop")||job.tool().equals("system.adb_secure")||job.tool().equals("benchmark.wpa")||job.tool().equals("crack.wpa")||job.tool().equals("wifi.connect_verified")||job.tool().equals("bluetooth.spam")||job.tool().equals("bluetooth.flood")||job.tool().equals("bluetooth.sdp");
             JSONObject result=job.tool().equals("bluetooth.spam")||job.tool().equals("bluetooth.flood")?new BleSpamJob(this,job).run():job.tool().equals("bluetooth.badble")?new BadBleJob(this,job).run():maintenance?RadioBridge.run(job):new AuditTools(this,job).run();
             if(!maintenance)job.check();
             if(result.toString().length()>350000)throw new IllegalStateException("result_too_large");
@@ -671,6 +691,9 @@ final class CoreEngine {
     private boolean forgetTrusted(String host){synchronized(trustedHosts){boolean removed=trustedHosts.remove(host);saveTrustedLocked();return removed;}}
     /** Called by CoreService from a notification action. Runs on the service
      *  main thread: touches only concurrent maps and the trusted-set lock. */
+    void decideWebCli(String request,String state){
+        if(webCliStates.containsKey(request))webCliStates.put(request,state);
+    }
     void decideConnect(String host,String state){
         if(!Arrays.asList("allowed","denied","trusted").contains(state))return;
         if("trusted".equals(state)){

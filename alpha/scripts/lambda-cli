@@ -207,8 +207,75 @@ def resolve_hosts(devices: list[dict], names: list[str]) -> list[dict]:
 
 
 def cmd_status(serial: str | None):
+    reply = rpc(serial, "status", {})
+    if not reply.get("ok"):
+        die(reply.get("detail") or reply.get("error") or "status falló")
+    tools = reply.get("tools") or []
+    print(f"Lambda Core {reply.get('version','?')} · {len(tools)} tools")
+    print(f"pid {reply.get('pid','?')} · active jobs {reply.get('active','?')}")
+    print(reply.get("privilege", "allowlisted Core operations"))
+
+
+def cmd_hosts(serial: str | None):
     devices = unique_hosts(badble_hosts(serial))
     print_hosts(devices, state().get("selected", []))
+
+
+def cmd_tools(serial: str | None):
+    global TOOL_CACHE
+    reply = rpc(serial, "catalog", {})
+    if not reply.get("ok"):
+        die(reply.get("detail") or reply.get("error") or "catalog falló")
+    entries = reply.get("tools") or []
+    TOOL_CACHE = [entry.get("name", "") for entry in entries if entry.get("name")]
+    for entry in entries:
+        print(f"{entry.get('name','')}  —  {entry.get('effect','Core operation')}")
+
+
+def _scalar(value: str):
+    if value == "true": return True
+    if value == "false": return False
+    if value == "null": return None
+    try:
+        if re.fullmatch(r"-?\d+", value): return int(value)
+        if re.fullmatch(r"-?\d+\.\d+", value): return float(value)
+    except ValueError:
+        pass
+    if value.startswith(("{", "[")):
+        try: return json.loads(value)
+        except Exception: die("JSON inválido: " + value)
+    return value
+
+
+def _core_args(values: list[str]) -> dict:
+    args = {}
+    index = 0
+    while index < len(values):
+        token = values[index]
+        if not token.startswith("--"):
+            die(f"esperaba --clave, recibí {token}")
+        if token == "--json":
+            if index + 1 >= len(values): die("--json necesita un objeto")
+            extra = json.loads(values[index + 1])
+            if not isinstance(extra, dict): die("--json debe ser un objeto")
+            args.update(extra); index += 2; continue
+        if index + 1 >= len(values) or values[index + 1].startswith("--"):
+            die(f"{token} necesita un valor")
+        args[token[2:]] = _scalar(values[index + 1]); index += 2
+    return args
+
+
+def cmd_core_run(serial: str | None, tool: str | None, values: list[str]):
+    if not tool: die("run necesita una herramienta de Core")
+    args = _core_args(values)
+    response = rpc(serial, "submit", {"tool": tool, "args": args,
+                                      "request_id": f"lambda-cli-{int(time.time() * 1000)}"})
+    if not response.get("ok"):
+        die(response.get("detail") or response.get("error") or "submit falló")
+    job = wait_job(serial, response["job"]["id"])
+    print(f"Resultado: {job.get('state')}" + (f" · {job.get('error')}" if job.get("error") else ""))
+    if job.get("result") is not None:
+        print(json.dumps(job["result"], ensure_ascii=False, indent=2))
 
 
 def cmd_select(serial: str | None, names: list[str]):
@@ -351,6 +418,8 @@ def cmd_run(serial: str | None, options: dict):
 def usage():
     print(BANNER)
     print("uso: lambda-cli ... [--serial SERIAL]")
+    print("  lambda-cli status · tools · run <tool> [--key value]")
+    print("  lambda-cli hosts")
     print("  lambda-cli bluetooth.badble status")
     print("  lambda-cli bluetooth.badble discoverable")
     print("  lambda-cli bluetooth.badble select s23u [fsociety]")
@@ -366,10 +435,23 @@ def usage():
 
 
 def dispatch(args: list[str], serial: str | None):
-    if args and args[0] in ("bluetooth.badble", "badble"):
+    badble = bool(args and args[0] in ("bluetooth.badble", "badble"))
+    if badble:
         args = args[1:]
     if not args or args[0] == "status":
-        cmd_status(serial)
+        (cmd_hosts if badble else cmd_status)(serial)
+        return
+    if args[0] in ("tools", "catalog"):
+        cmd_tools(serial)
+        return
+    if args[0] == "run":
+        cmd_core_run(serial, args[1] if len(args) > 1 else None, args[2:])
+        return
+    if args[0] == "hosts":
+        cmd_hosts(serial)
+        return
+    if args[0].count(".") > 0 and args[0] not in ("bluetooth.badble",):
+        cmd_core_run(serial, args[0], args[1:])
         return
     if args[0] == "discoverable":
         cmd_discoverable(serial)
@@ -421,9 +503,11 @@ def dispatch(args: list[str], serial: str | None):
 
 
 COMMANDS = [
-    "bluetooth.badble", "status", "discoverable", "select", "connect", "disconnect",
-    "editor", "clear", "help", "exit", "quit", "--host", "--payload", "--keys-interval",
+    "status", "tools", "catalog", "run", "hosts", "bluetooth.badble", "discoverable",
+    "select", "connect", "disconnect", "editor", "clear", "help", "exit", "quit",
+    "--host", "--payload", "--keys-interval", "--json",
 ]
+TOOL_CACHE: list[str] = []
 HISTORY = Path.home() / ".config" / "lambda-cli" / "history"
 
 
@@ -462,6 +546,8 @@ def make_completer():
                 options = COMMANDS
             elif before[-1] in ("--host", "select", "connect"):
                 options = HOST_CACHE
+            elif before[-1] == "run":
+                options = TOOL_CACHE
             elif before[-1] == "--payload":
                 options = payload_completion(current)
             else:

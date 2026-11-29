@@ -10,7 +10,7 @@
     {
       "path": "alpha/apps/Lambda/AndroidManifest.xml",
       "bytes": 4959,
-      "sha256": "27be3e409e976a1f36d41f4cd1aea860558fcbb1100d1d9a0ff8165f5f81989f"
+      "sha256": "f0fa3bca69b2fa61f776b854f35b3d4e8035bafdfe46cd55b745d9df309f5989"
     },
     {
       "path": "alpha/apps/Lambda/HANDSHAKE-DESIGN.md",
@@ -274,8 +274,8 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreEngine.java",
-      "bytes": 70080,
-      "sha256": "e73e74a9563690f8e4ff40a78e7d3e89c169ed89a67b49e1931c0d04aadff5f8"
+      "bytes": 71823,
+      "sha256": "2f36d0d779956373dd6547f2d5d0fc67908eb1952ed6b84577a2da389c55c200"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreProvider.java",
@@ -284,8 +284,8 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreService.java",
-      "bytes": 11957,
-      "sha256": "31447627b9041788909592295bc89d85936d5c24597aa8670189e30614af3e9e"
+      "bytes": 14527,
+      "sha256": "92fedef4bca917b5618f5ba952a044e0f84e9710b7f8843b94c67d9f8c926ecc"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CrackBenchmark.java",
@@ -1630,7 +1630,7 @@
     {
       "path": "alpha/docs/bluetooth-badble-2026-11-29.md",
       "bytes": 5270,
-      "sha256": "bf2a15b5daa146ed25299e3b813247863f2de913e81edaecb35a88d780e30d20"
+      "sha256": "2f4912c3ad50688c3460958e67384b2d8f092c946d255b8429f8c969835d7249"
     },
     {
       "path": "alpha/docs/bluetooth-bluez-sdp-2026-11-29.md",
@@ -1689,8 +1689,8 @@
     },
     {
       "path": "alpha/docs/lambda-cli-2026-11-29.md",
-      "bytes": 3864,
-      "sha256": "9ca64374969076794e27f4d96e2f7bf81550b2c7d3fa490c3279b1b669031cd6"
+      "bytes": 4205,
+      "sha256": "156311f77d9b181589924177fe5b475e433c23a51f9b413bd0b25325b0281ec7"
     },
     {
       "path": "alpha/docs/lex-connect-2026-11-24.md",
@@ -4714,8 +4714,8 @@
     },
     {
       "path": "alpha/scripts/lambda-cli",
-      "bytes": 38412,
-      "sha256": "e6d4ae688986395dc5281f768589b1185981b10a33ce5f9b8dec6616590e4773"
+      "bytes": 41861,
+      "sha256": "fbc3c836d507cffe0161a130db3505698b07ff2d55799220b722791c29e7ea48"
     },
     {
       "path": "alpha/scripts/make_clean_install_ota.sh",
