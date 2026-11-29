@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Lambda CLI — LambdaOS</title>
+  <meta name="description" content="Lambda CLI in the browser: a local WebUSB terminal to Lambda Core on your own LambdaOS phone.">
+  <link rel="canonical" href="https://lambdaos.samilososami.com/cli/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/cli/cli.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/" aria-label="LambdaOS home">
+      <img src="/lambda-icon.svg" alt="" width="26" height="26">
+      <span>LambdaOS <b>/</b> CLI</span>
+    </a>
+    <div class="top-actions">
+      <span id="usbState" class="usb-state">USB not connected</span>
+      <button id="usbConnect" class="button primary" type="button">Connect USB</button>
+      <button id="usbDisconnect" class="button" type="button" hidden>Disconnect</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero">
+      <p class="eyebrow">LOCAL TOOL · WEBUSB</p>
+      <h1>A terminal for your own phone.</h1>
+      <p class="lede">Lambda CLI talks directly to the Lambda Core on your S10 over USB. No account, no cloud, no backend — the browser is the terminal and your phone runs the commands.</p>
+      <p id="supportNote" class="note" hidden>WebUSB needs a Chromium browser over HTTPS. Open this page in Chrome or Edge on a desktop.</p>
+    </section>
+
+    <section class="workspace">
+      <div class="terminal" aria-label="Lambda CLI terminal">
+        <div class="terminal-bar">
+          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+          <span class="terminal-title">lambda-cli <em>·</em> <span id="terminalDevice">no device</span></span>
+        </div>
+        <pre id="output" class="output" aria-live="polite"></pre>
+        <form id="prompt" class="prompt" autocomplete="off">
+          <span class="prompt-label">lambda-cli&gt;</span>
+          <input id="command" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Command" disabled>
+        </form>
+      </div>
+
+      <aside class="side">
+        <section class="card">
+          <div class="card-head"><h2>Connection</h2><span id="dot" class="status-dot"></span></div>
+          <p id="deviceLine" class="muted">Connect the S10 with USB debugging enabled.</p>
+          <button id="quickStatus" class="button wide" type="button" disabled>Refresh hosts</button>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>Hosts</h2><span class="tag">Core</span></div>
+          <div id="hosts" class="hosts"><p class="muted">No status yet.</p></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>Quick commands</h2></div>
+          <button class="command-link" data-command="status">status</button>
+          <button class="command-link" data-command="select s23u">select s23u</button>
+          <button class="command-link" data-command="connect s23u">connect s23u</button>
+          <button class="command-link" data-command="bluetooth.badble --payload">open editor</button>
+        </section>
+
+        <p class="fine">Commands are allowlisted Core operations. This page never opens a raw root shell and never stores your ADB key in a server.</p>
+      </aside>
+    </section>
+  </main>
+
+  <dialog id="editor" class="editor">
+    <form method="dialog" class="editor-box">
+      <div class="editor-head">
+        <div><p class="eyebrow">PAYLOAD BUFFER</p><h2>DuckyScript editor</h2></div>
+        <button class="icon-button" value="cancel" aria-label="Close editor">×</button>
+      </div>
+      <textarea id="editorText" spellcheck="false" aria-label="DuckyScript payload">STRING Welcome from LambdaOS</textarea>
+      <div class="editor-actions">
+        <button id="editorImport" class="button" type="button">Import .txt</button>
+        <button id="editorSave" class="button" type="button">Save .txt</button>
+        <button id="editorRun" class="button primary" type="button">Run on selected host</button>
+      </div>
+      <p id="editorStatus" class="fine">The buffer stays in this browser until you clear it.</p>
+    </form>
+  </dialog>
+
+  <script src="/cli/adb-webusb.js"></script>
+  <script src="/cli/cli.js"></script>
+</body>
+</html>
