@@ -57,6 +57,7 @@ public final class MainActivity extends Activity {
     EnhancerUi enhancer;
     BleSpamUi blespam;
     BadBleUi badble;
+    IrUi ir;
     private String page = "home";
     private String jobBack = "category";
     private int category = 0;
@@ -68,7 +69,7 @@ public final class MainActivity extends Activity {
 
     String tr(String es, String en) { return english ? en : es; }
     int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
-    private String[] categories() { return new String[]{"Wi-Fi", "Bluetooth", "USB", "CAN", tr("Red", "Network"), "Radio", tr("Sistema", "System"), "LEX"}; }
+    private String[] categories() { return new String[]{"Wi-Fi", "Bluetooth", "USB", "Infrared", tr("Red", "Network"), "Radio", tr("Sistema", "System"), "LEX", "CAN"}; }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -84,6 +85,7 @@ public final class MainActivity extends Activity {
         enhancer = new EnhancerUi(this);
         blespam = new BleSpamUi(this);
         badble = new BadBleUi(this);
+        ir = new IrUi(this);
         getSharedPreferences("core", MODE_PRIVATE).edit().putBoolean("enabled", true).apply();
         CoreService.ensure(this);
         // Setup is the source of first-run defaults, never overwrite later app choices.
@@ -253,13 +255,14 @@ public final class MainActivity extends Activity {
         switch (page) {
             case "settings": settings(); break;
             case "developer":case "temperature":case "cracking_tests":case "benchmark":benchmark.render(page);break;
-            case "category": if(category<3)operator.category(category);else category(); break;
+            case "category": if(category<3)operator.category(category);else if(category==3)ir.render();else category(); break;
             case "handshake": handshake.render(); break;
             case "ap": ap.render(); break;
             case "wps": wps.render(); break;
             case "enhancer": enhancer.render(); break;
             case "blespam": blespam.render(); break;
             case "badble": badble.render(); break;
+            case "ir": ir.render(); break;
             case "enhancerSettings": enhancerSettings(); break;
             case "bluetoothSettings": bluetoothSettings(); break;
             case "cracking": cracking.render(); break;
@@ -287,7 +290,7 @@ public final class MainActivity extends Activity {
         if(!page.equals("home")){
             Glyph back=new Glyph(this,10,foreground);
             bar.addView(back,new LinearLayout.LayoutParams(dp(34),dp(48)));
-            touch(back,tr("Volver","Back"),()->{if(!wps.back()&&!handshake.back()&&!ap.back()&&!enhancer.back()&&!blespam.back()&&!benchmark.back()&&!cracking.back())navigate(page.equals("enhancerSettings")?"settings":page.equals("job")?jobBack:"home");});
+            touch(back,tr("Volver","Back"),()->{if(!wps.back()&&!handshake.back()&&!ap.back()&&!enhancer.back()&&!blespam.back()&&!badble.back()&&!ir.back()&&!benchmark.back()&&!cracking.back())navigate(page.equals("ir")?"category":page.equals("enhancerSettings")?"settings":page.equals("job")?jobBack:"home");});
         }
         TextView title = text("Lambda", 28, true, foreground);
         bar.addView(title, new LinearLayout.LayoutParams(0, dp(56), 1));
@@ -320,7 +323,7 @@ public final class MainActivity extends Activity {
                     tile.setPadding(dp(8), dp(12), dp(8), dp(14));
                     tile.setMinimumHeight(dp(128));
                     card(tile, surface, 16);
-                    tile.addView(new Glyph(this, index == 7 ? 11 : index, foreground),
+                    tile.addView(new Glyph(this, index == 7 ? 11 : index == 3 ? 12 : index == 8 ? 3 : index, foreground),
                         new LinearLayout.LayoutParams(dp(64), dp(64)));
                     space(tile, 8);
                     TextView label = text(names[index], 19, true, foreground);
@@ -838,7 +841,8 @@ public final class MainActivity extends Activity {
         if(enhancer.back())return;
         if(blespam.back())return;
         if(badble.back())return;
-        if(page.equals("badble")){navigate("category");return;}
+        if(ir.back())return;
+        if(page.equals("badble")||page.equals("ir")){navigate("category");return;}
         if(page.equals("enhancerSettings")||page.equals("bluetoothSettings")){navigate("settings");return;}
         if(benchmark.back())return;
         if(cracking.back())return;

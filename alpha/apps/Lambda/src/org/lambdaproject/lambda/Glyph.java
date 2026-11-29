@@ -100,6 +100,12 @@ final class Glyph extends View {
             case 9: // Files
                 line(canvas, 13, 78, 13, 22, 38, 22, 46, 33, 87, 33, 87, 78, 13, 78);
                 break;
+            case 12: // Infrared: emitter with three signal arcs
+                canvas.drawCircle(31, 50, 9, paint);
+                canvas.drawArc(new RectF(37, 30, 61, 70), -60, 120, false, paint);
+                canvas.drawArc(new RectF(43, 20, 75, 80), -60, 120, false, paint);
+                canvas.drawArc(new RectF(50, 10, 89, 90), -60, 120, false, paint);
+                break;
             case 11: // LEX: screen with the Lambda mark
                 canvas.drawRoundRect(new RectF(8, 16, 92, 70), 6, 6, paint);
                 line(canvas, 50, 70, 50, 80);

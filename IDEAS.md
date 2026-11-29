@@ -964,7 +964,7 @@ calentó el S10 hasta ~76 °C con carga alta):
 - **Protocolos**: NEC, NECext, Samsung32, RC5/RC6, Sony SIRC, RCMM, etc.; guardar frecuencia portadora, repeticiones y timing. Para el USB, usar un dispositivo con soporte Linux (USB IR Toy, receptor/emisor Arduino/FTDI) o un HID IR si el kernel lo expone; documentar qué chips funcionan en el kernel 4.14.
 - **UI**: cuarto tab o dentro de «Radio/Herramientas»; mando en pantalla grande, botones táctiles, búsqueda y “aprender botón” guiado. Mantener la identidad near-black/off-white.
 - **Límites**: el S10 no tiene IR interno; el USB requiere OTG y un adaptador compatible; no se implementará jamming ni emisión masiva sobre dispositivos ajenos. La captura de códigos es local y no se publica.
-- **Estado**: idea, sin diseñar ni implementar. Encaja con el futuro soporte multi-dispositivo y con el catálogo de adaptadores USB.
+- **Estado**: primera integración implementada (tab Infrared, Universal remotes, dataset IRDB MIT); emisión física pendiente de emisor interno o adaptador USB identificado; TV-B-Gone/Jammer deshabilitados por seguridad.
 
 ## 2026-11-29 — Quitar la UI de emparejamiento y rehacer la ROM (idea)
 
