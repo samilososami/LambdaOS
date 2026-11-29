@@ -5,6 +5,7 @@ import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
 import android.hardware.usb.UsbEndpoint;
 import android.hardware.usb.UsbInterface;
+import android.hardware.usb.UsbConfiguration;
 import android.hardware.usb.UsbManager;
 import android.util.Log;
 
@@ -25,6 +26,9 @@ final class UsbIrTransport {
     private static final int CHUNK = 0x38;
     private static int commandId = 0;
     private static int packetIndex = 0;
+    private static UsbDeviceConnection sessionConnection;
+    private static UsbDevice sessionDevice;
+    private static Endpoints sessionEndpoints;
 
     private UsbIrTransport() {}
 
@@ -37,18 +41,26 @@ final class UsbIrTransport {
         if (manager == null || device == null) return "Adaptador IR no disponible.";
         if (!manager.hasPermission(device)) return "Permiso USB pendiente para el adaptador IR.";
         if (pattern == null || pattern.length < 4 || pattern.length % 2 != 0) return "Patrón IR inválido.";
-        UsbDeviceConnection connection = manager.openDevice(device);
-        if (connection == null) return "No se pudo abrir el adaptador IR.";
-        UsbInterface claimed = null;
         try {
-            Endpoints endpoints = findEndpoints(device);
-            if (endpoints == null) return "El adaptador no expone endpoints bulk compatibles.";
-            claimed = endpoints.interface_;
-            if (!connection.claimInterface(claimed, true)) return "No se pudo reclamar la interfaz USB IR.";
-            drain(connection, endpoints.in);
-            if (!command(connection, endpoints, 'L', null)) return "El adaptador IR no aceptó IDLE.";
-            if (!command(connection, endpoints, 'S', null)) return "El adaptador IR no aceptó SEND.";
-            try { Thread.sleep(80); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            if (sessionConnection == null || sessionDevice == null || !sessionDevice.getDeviceName().equals(device.getDeviceName())) {
+                closeSession();
+                sessionConnection = manager.openDevice(device);
+                if (sessionConnection == null) return "No se pudo abrir el adaptador IR.";
+                sessionEndpoints = findEndpoints(device);
+                if (sessionEndpoints == null) { closeSession(); return "El adaptador no expone endpoints bulk compatibles."; }
+                if (device.getConfigurationCount() > 0)
+                    try { sessionConnection.setConfiguration(device.getConfiguration(0)); } catch (Exception ignored) {}
+                if (!sessionConnection.claimInterface(sessionEndpoints.interface_, true)) {
+                    closeSession(); return "No se pudo reclamar la interfaz USB IR.";
+                }
+                sessionDevice = device;
+                Thread.sleep(250);
+                drain(sessionConnection, sessionEndpoints.in);
+                if (!command(sessionConnection, sessionEndpoints, 'L', null)) { closeSession(); return "El adaptador IR no aceptó IDLE."; }
+                Thread.sleep(120);
+                if (!command(sessionConnection, sessionEndpoints, 'S', null)) { closeSession(); return "El adaptador IR no aceptó SEND."; }
+                Thread.sleep(250);
+            }
             byte[] data = new byte[1 + encodedLength(pattern)];
             data[0] = 0;
             int at = 1;
@@ -61,16 +73,22 @@ final class UsbIrTransport {
                     data[at++] = (byte)(part | (mark ? 0x80 : 0));
                 }
             }
-            if (!command(connection, endpoints, 'D', data)) return "El adaptador IR no aceptó los timings.";
-            try { Thread.sleep(80); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
-            command(connection, endpoints, 'L', null);
+            if (!command(sessionConnection, sessionEndpoints, 'D', data)) { closeSession(); return "El adaptador IR no aceptó los timings."; }
+            Thread.sleep(80);
+            command(sessionConnection, sessionEndpoints, 'L', null);
             return null;
         } catch (Exception error) {
+            closeSession();
             return "USB IR: " + (error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
-        } finally {
-            if (claimed != null) try { connection.releaseInterface(claimed); } catch (Exception ignored) {}
-            try { connection.close(); } catch (Exception ignored) {}
         }
+    }
+
+    private static void closeSession() {
+        if (sessionConnection != null) {
+            try { if (sessionEndpoints != null) sessionConnection.releaseInterface(sessionEndpoints.interface_); } catch (Exception ignored) {}
+            try { sessionConnection.close(); } catch (Exception ignored) {}
+        }
+        sessionConnection = null; sessionDevice = null; sessionEndpoints = null;
     }
 
     private static int encodedLength(int[] pattern) {
