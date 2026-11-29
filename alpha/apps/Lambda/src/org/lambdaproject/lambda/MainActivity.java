@@ -618,6 +618,7 @@ public final class MainActivity extends Activity {
         if(handshake.activityResult(request,result,data))return;
         if(ap.activityResult(request,result,data))return;
         if(cracking.activityResult(request,result,data))return;
+        if(badble.activityResult(request,result,data))return;
         if(operator.onActivityResult(request,result,data))return;
         if (request != 20 || result != RESULT_OK || data == null || data.getData() == null) return;
         String filename = prefs.getString("export", "");

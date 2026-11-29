@@ -116,6 +116,7 @@ final class BadBleUi implements BadBle.Listener {
             a.content.addView(a.text(a.tr("ms entre teclas (5–200)","ms between keys (5–200)"),13,false,a.secondary));
             EditText delay=new EditText(a);delay.setText(Integer.toString(keyDelay));delay.setSingleLine(true);delay.setInputType(InputType.TYPE_CLASS_NUMBER);delay.setTextColor(a.foreground);delay.setHintTextColor(a.secondary);delay.setFilters(new InputFilter[]{new InputFilter.LengthFilter(3)});
             a.content.addView(delay,new LinearLayout.LayoutParams(-1,a.dp(52)));
+            a.button(a.tr("Importar .txt","Import .txt"),()->importPayload());
             a.button(a.tr("Ejecutar en este host","Run on this host"),()->confirm(field.getText().toString(),delay.getText().toString()));
             a.button(a.tr("Detener","Stop"),()->engine.cancel());
         }
@@ -138,7 +139,8 @@ final class BadBleUi implements BadBle.Listener {
         for(String cmd:COMMANDS){
             if(cmd.startsWith(first)&&!cmd.equals(first)){
                 suggestionStart=start+inLine;suggestionEnd=suggestionStart+first.length();suggestionCommand=cmd;
-                hint.setText(a.tr("Sugerencia: ","Suggestion: ")+cmd+a.tr("  (toca para completar)","  (tap to complete)"));
+                String suffix=cmd.substring(first.length());
+                hint.setText(a.tr("Sugerencia: ","Suggestion: ")+suffix+a.tr("  (toca para completar)","  (tap to complete)"));
                 hint.setVisibility(View.VISIBLE);return;
             }
         }
@@ -149,6 +151,20 @@ final class BadBleUi implements BadBle.Listener {
         Editable e=field.getText();e.replace(suggestionStart,suggestionEnd,suggestionCommand);field.setSelection(suggestionStart+suggestionCommand.length());payloadText=e.toString();hint.setVisibility(View.GONE);
     }
 
+    private static final int REQUEST_IMPORT=91;
+    private void importPayload(){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain");
+        a.startActivityForResult(i,REQUEST_IMPORT);
+    }
+    boolean activityResult(int request,int result,Intent data){
+        if(request!=REQUEST_IMPORT)return false;
+        if(result!=android.app.Activity.RESULT_OK||data==null||data.getData()==null)return true;
+        try(java.io.InputStream in=a.getContentResolver().openInputStream(data.getData())){
+            byte[] b=new byte[8193];int n=in.read(b);if(n<0)n=0;if(n>8192){a.notice(a.tr("El archivo supera 8 KiB.","The file exceeds 8 KiB."));return true;}
+            payloadText=new String(b,0,n,java.nio.charset.StandardCharsets.UTF_8);a.render();a.notice(a.tr("Payload importado.","Payload imported."));
+        }catch(Exception e){a.notice(a.tr("No se pudo importar: ","Could not import: ")+e.getMessage());}
+        return true;
+    }
     private void confirm(String script,String delayText){
         if(script==null||script.trim().isEmpty()){a.notice(a.tr("El payload está vacío.","Payload is empty."));return;}
         int delay;try{delay=Integer.parseInt(delayText.trim());}catch(Exception e){a.notice(a.tr("Delay inválido (5–200 ms).","Invalid delay (5–200 ms)."));return;}
