@@ -23,7 +23,7 @@ final class CoreEngine {
     private static CoreEngine instance;
     static synchronized CoreEngine get(Context c) { if(instance==null)instance=new CoreEngine(c.getApplicationContext()); return instance; }
     static final String[] TOOLS={"wifi.scan","wifi.cached","wifi.audit","wifi.channels","wifi.link","wifi.signal",
-        "bluetooth.status","bluetooth.ble_scan","bluetooth.classic_scan","bluetooth.scan_all","bluetooth.bonded","bluetooth.audit","bluetooth.gatt","bluetooth.audit_target","bluetooth.sdp","bluetooth.write_probe","bluetooth.spam","bluetooth.flood",
+        "bluetooth.status","bluetooth.ble_scan","bluetooth.classic_scan","bluetooth.scan_all","bluetooth.bonded","bluetooth.audit","bluetooth.gatt","bluetooth.audit_target","bluetooth.sdp","bluetooth.write_probe","bluetooth.badble","bluetooth.spam","bluetooth.flood",
         "usb.inventory","usb.audit","usb.watch","usb.descriptors","system.capabilities","radio.wifi_on","radio.scan","radio.capture","radio.deauth","radio.ap","radio.enhancer","radio.release","benchmark.wpa","crack.wpa","wifi.connect_verified","wps.oneshot","system.cooling","system.heater","system.desktop","system.adb_secure"};
     final Context context;
     private final SQLiteDatabase db;
@@ -203,7 +203,7 @@ final class CoreEngine {
             }
             case "catalog": keys(r); return catalog();
             case "status":
-                keys(r);return new JSONObject().put("ok",true).put("schema_version",1).put("version","0.2.0-operator.70")
+                keys(r);return new JSONObject().put("ok",true).put("schema_version",1).put("version","0.2.0-operator.71")
                     .put("pid",android.os.Process.myPid()).put("active",running.size()).put("tools",new JSONArray(Arrays.asList(TOOLS)))
                     .put("privilege","Android API + explicit allowlisted maintenance root worker; no arbitrary shell").put("storage","private SQLite; recent 200 jobs in list; receipts retained");
             case "list": {
@@ -325,6 +325,14 @@ final class CoreEngine {
                 properties.put("authorized",new JSONObject().put("type","boolean").put("description","Explicit consent for one 0x00 write; no fuzzing or repeated writes"));
                 required.put("address").put("characteristic_uuid").put("authorized");effect="single_zero_byte_gatt_write_probe";
             }
+            if(tool.equals("bluetooth.badble")){
+                properties.put("address",new JSONObject().put("type","string").put("description","Paired host address from a scan snapshot less than 5 minutes old"));
+                properties.put("payload",new JSONObject().put("type","string").put("description","DuckyScript payload; maximum 8 KiB/600 lines"));
+                properties.put("delay_ms",new JSONObject().put("type","integer").put("minimum",5).put("maximum",200).put("description","Delay between keys; default 18; use WAIT for longer pauses"));
+                properties.put("name",new JSONObject().put("type","string").put("pattern","^[\\x20-\\x7e]{1,32}$").put("description","Optional visible adapter name during the job"));
+                properties.put("authorized",new JSONObject().put("type","boolean"));
+                required.put("address").put("payload").put("authorized");effect="paired_host_hid_duckyscript";
+            }
             if(tool.equals("usb.descriptors")){properties.put("device",new JSONObject().put("type","string").put("description","USB device name from the snapshot; Android USB permission required"));required.put("device");effect="open_usb_read_cached_descriptors";}
             if(Arrays.asList("wifi.signal","bluetooth.ble_scan","bluetooth.classic_scan","bluetooth.scan_all","usb.watch").contains(tool))properties.put("seconds",new JSONObject().put("type","integer").put("minimum",3).put("maximum",30));
             if(Arrays.asList("wifi.scan","bluetooth.ble_scan","bluetooth.classic_scan","bluetooth.scan_all").contains(tool))effect="radio_discovery";
@@ -413,6 +421,21 @@ final class CoreEngine {
                 if(!a.getString("address").matches("(?i)([0-9a-f]{2}:){5}[0-9a-f]{2}"))throw new IllegalArgumentException("invalid_address");
                 if(!a.getString("characteristic_uuid").matches("(?i)[0-9a-f-]{4,36}"))throw new IllegalArgumentException("invalid_characteristic_uuid");
                 if(!bool(a,"authorized",false))throw new IllegalArgumentException("target_authorization_required");break;
+            case "bluetooth.badble": {
+                keys(a,"snapshot_id","address","payload","delay_ms","name","authorized");id(a,"snapshot_id");
+                String address=a.getString("address");
+                if(!address.matches("(?i)([0-9a-f]{2}:){5}[0-9a-f]{2}"))throw new IllegalArgumentException("invalid_address");
+                Object payload=a.opt("payload");if(!(payload instanceof String)||((String)payload).trim().isEmpty()||((String)payload).length()>8192||((String)payload).split("\n",-1).length>600)throw new IllegalArgumentException("invalid_payload");
+                if(a.has("delay_ms")){Object d=a.opt("delay_ms");if(!(d instanceof Integer)||(Integer)d<5||(Integer)d>200)throw new IllegalArgumentException("invalid_delay_ms");}
+                if(a.has("name")){Object n=a.opt("name");if(!(n instanceof String)||!((String)n).matches("[\\x20-\\x7e]{1,32}"))throw new IllegalArgumentException("invalid_name");}
+                if(!bool(a,"authorized",false))throw new IllegalArgumentException("target_authorization_required");
+                JSONObject snap=snapshot(a,"bluetooth.scan_all","bluetooth.classic_scan","bluetooth.ble_scan");
+                if(System.currentTimeMillis()-snap.getLong("created_ms")>300000)throw new IllegalArgumentException("snapshot_expired");
+                boolean found=false;JSONArray devices=snap.getJSONObject("result").getJSONArray("devices");
+                for(int i=0;i<devices.length();i++)if(address.equalsIgnoreCase(devices.getJSONObject(i).optString("address"))){found=true;break;}
+                if(!found)throw new IllegalArgumentException("target_not_in_snapshot");
+                break;
+            }
             case "bluetooth.sdp": {
                 keys(a,"snapshot_id","address","authorized");id(a,"snapshot_id");
                 String address=a.getString("address");
@@ -573,11 +596,11 @@ final class CoreEngine {
             job.check();
             // radio.ap/radio.enhancer have no fixed duration: hold the CPU awake until they end.
             if(job.tool().equals("radio.ap")||job.tool().equals("radio.enhancer"))lock.acquire();
-            else lock.acquire(job.tool().equals("crack.wpa")?3690000:job.tool().equals("wps.oneshot")?660000:job.tool().equals("bluetooth.spam")||job.tool().equals("bluetooth.flood")?1800000:job.tool().equals("bluetooth.audit_target")?180000:job.tool().equals("bluetooth.sdp")?120000:job.tool().equals("bluetooth.write_probe")?120000:job.tool().equals("bluetooth.scan_all")?120000:job.tool().startsWith("system.")?3600000:job.tool().startsWith("radio.")||job.tool().equals("benchmark.wpa")?390000:65000);
+            else lock.acquire(job.tool().equals("crack.wpa")?3690000:job.tool().equals("wps.oneshot")?660000:job.tool().equals("bluetooth.spam")||job.tool().equals("bluetooth.flood")?1800000:job.tool().equals("bluetooth.audit_target")?180000:job.tool().equals("bluetooth.sdp")?120000:job.tool().equals("bluetooth.write_probe")?120000:job.tool().equals("bluetooth.badble")?180000:job.tool().equals("bluetooth.scan_all")?120000:job.tool().startsWith("system.")?3600000:job.tool().startsWith("radio.")||job.tool().equals("benchmark.wpa")?390000:65000);
             synchronized(this){job.record.put("state","running").put("started_ms",System.currentTimeMillis());save(job.record);}
             CoreService.update();
             boolean maintenance=job.tool().equals("wps.oneshot")||job.tool().startsWith("radio.")||job.tool().startsWith("system.")||job.tool().equals("benchmark.wpa")||job.tool().equals("crack.wpa")||job.tool().equals("wifi.connect_verified")||job.tool().equals("bluetooth.spam")||job.tool().equals("bluetooth.flood")||job.tool().equals("bluetooth.sdp");
-            JSONObject result=job.tool().equals("bluetooth.spam")||job.tool().equals("bluetooth.flood")?new BleSpamJob(this,job).run():maintenance?RadioBridge.run(job):new AuditTools(this,job).run();
+            JSONObject result=job.tool().equals("bluetooth.spam")||job.tool().equals("bluetooth.flood")?new BleSpamJob(this,job).run():job.tool().equals("bluetooth.badble")?new BadBleJob(this,job).run():maintenance?RadioBridge.run(job):new AuditTools(this,job).run();
             if(!maintenance)job.check();
             if(result.toString().length()>350000)throw new IllegalStateException("result_too_large");
             synchronized(this){job.record.put("result",result).put("state",job.cancelled?"cancelled":result.optBoolean("partial")?"partial":"completed");updateDesktopLocked(job);}
@@ -659,6 +682,7 @@ final class CoreEngine {
         else if(tool.startsWith("radio.scan")||tool.equals("wifi.scan")||tool.equals("wifi.cached"))detail=args.optString("adapter","");
         else if(tool.equals("wps.oneshot"))detail=args.optString("ssid",args.optString("bssid",""));
         else if(tool.equals("bluetooth.scan_all"))detail=t("BLE + Classic","BLE + Classic");
+        else if(tool.equals("bluetooth.badble"))detail=args.optString("name","LambdaBLE")+" · "+args.optString("address","");
         else if(tool.equals("bluetooth.audit_target")||tool.equals("bluetooth.sdp")||tool.equals("bluetooth.write_probe"))detail=args.optString("address","");
         else if(tool.equals("bluetooth.flood"))detail=args.optString("device_name","LambdaFlood")+" · "+args.optInt("flood_sets",8)+t(" conjuntos"," sets");
         else if(tool.equals("bluetooth.spam")){
@@ -684,6 +708,7 @@ final class CoreEngine {
         if(tool.equals("bluetooth.audit_target"))return "Bluetooth quick scan";
         if(tool.equals("bluetooth.sdp"))return "Bluetooth SDP";
         if(tool.equals("bluetooth.write_probe"))return "Bluetooth write probe";
+        if(tool.equals("bluetooth.badble"))return "Bluetooth BadBLE";
         if(tool.equals("bluetooth.ble_scan"))return "Bluetooth LE";
         if(tool.equals("bluetooth.classic_scan"))return "Bluetooth Classic";
         if(tool.equals("wps.oneshot"))return "WPS";

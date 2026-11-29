@@ -40,6 +40,7 @@ final class BadBle implements BluetoothProfile.ServiceListener {
     private BluetoothDevice target;
     private volatile boolean stop;
     private volatile boolean registered;
+    private volatile boolean connected;
     private Thread runner;
     private volatile int keyDelayMs=DEFAULT_KEY_DELAY_MS;
 
@@ -72,8 +73,8 @@ final class BadBle implements BluetoothProfile.ServiceListener {
             @Override public void onConnectionStateChanged(BluetoothDevice device,int state){
                 Log.i("LambdaBadBle","state="+state+" device="+device.getAddress());
                 if(target!=null&&device.getAddress().equals(target.getAddress())){
-                    if(state==BluetoothProfile.STATE_CONNECTED){listener.onBadBleStatus("Host conectado. Ejecutando…");startRunner();}
-                    else if(state==BluetoothProfile.STATE_DISCONNECTED)listener.onBadBleStatus("Host desconectado.");
+                    if(state==BluetoothProfile.STATE_CONNECTED){connected=true;listener.onBadBleStatus("Host conectado. Ejecutando…");startRunner();}
+                    else if(state==BluetoothProfile.STATE_DISCONNECTED){connected=false;listener.onBadBleStatus("Host desconectado.");}
                 }
             }
         });
@@ -85,6 +86,7 @@ final class BadBle implements BluetoothProfile.ServiceListener {
     }
 
     boolean isRegistered(){return registered;}
+    boolean isConnected(){return connected;}
     void setKeyDelay(int ms){keyDelayMs=Math.max(5,Math.min(200,ms));}
     BluetoothAdapter adapter(){return adapter;}
 
@@ -94,7 +96,7 @@ final class BadBle implements BluetoothProfile.ServiceListener {
         String error=validate(script);if(error!=null){listener.onBadBleStatus(error);return;}
         target=device;pendingScript=script;stop=false;
         int state=hid.getConnectionState(device);
-        if(state==BluetoothProfile.STATE_CONNECTED){startRunner();return;}
+        if(state==BluetoothProfile.STATE_CONNECTED){connected=true;startRunner();return;}
         if(!hid.connect(device)){listener.onBadBleStatus("No se pudo conectar. Empareja el host desde Bluetooth.");return;}
         listener.onBadBleStatus("Conectando con "+safeName(device)+"…");
     }
@@ -218,7 +220,7 @@ final class BadBle implements BluetoothProfile.ServiceListener {
     private static String safeName(BluetoothDevice d){String n=d.getName();return n==null||n.isEmpty()?d.getAddress():n;}
 
     void close(){
-        stop=true;registered=false;
+        stop=true;registered=false;connected=false;
         if(hid!=null){try{hid.unregisterApp();}catch(Exception ignored){}}
         if(adapter!=null&&hid!=null)try{adapter.closeProfileProxy(BluetoothProfile.HID_DEVICE,hid);}catch(Exception ignored){}
         hid=null;

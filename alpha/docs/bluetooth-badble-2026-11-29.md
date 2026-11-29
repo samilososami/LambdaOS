@@ -30,12 +30,22 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
 
 ## Estado y prueba
 
-- `0.2.0-operator.70` (versionCode 90), APK sha256
-  `6e1bed05178bc84ca975c5613a32bab667d45f0801348b37bc239bdbc21e75c8`.
+- `0.2.0-operator.71` (versionCode 91), APK sha256
+  `e3979319f45190ee31e0cb7cff0fc975149a544ac6bea18e97ff6caca57c070a`.
 - Verificado: la ficha abre, registra el perfil HID (`Teclado HID activo`), el PC descubre el S10
   como `LambdaOperator` y aparece el botón de visibilidad.
-- **Pendiente**: completar el pairing desde el host y validar la inyección real. El S23U veía el
-  nombre antiguo; hay que olvidar el vínculo `LambdaOperator` y emparejar `LambdaBLE` con el HID
-  activo y el S10 visible. No se envió ningún payload.
+- **Pendiente**: validar una inyección de teclas real en el host (el puente Core se probó con `WAIT`,
+  sin teclas). El S23U ya aparece como host y el pairing funciona; si se usó el nombre antiguo, hay
+  que olvidar `LambdaOperator` y emparejar `LambdaBLE`.
 - El perfil HID se desregistra al salir de la ficha; el host debe confiar en el S10 y el usuario
   debe mantener la pantalla abierta.
+
+## Puente Core (2026-11-29)
+
+- `bluetooth.badble` (`snapshot_id`, `address`, `payload`, `delay_ms` 5–200, `name`, `authorized`).
+- Core valida el snapshot y que el host esté emparejado; el job usa el mismo `BadBle`/HID, con
+  primer plano de CoreService, wake lock y parada por job.
+- Verificado con el S23U: `WAIT 100` completado; `WAIT 6000` mostró la notificación
+  `Bluetooth BadBLE · LambdaBLE · <host>` con **Detener**, y `cancel` dejó el job en `cancelled`.
+- No crea pairing; el host debe estar emparejado y autorizado. La ficha de Operator sigue siendo la
+  vía para elegir host/payload y ver el estado en pantalla.
