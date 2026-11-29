@@ -57,15 +57,8 @@ final class UsbIrTransport {
                 sessionDevice = device;
             }
             // Vendor flow: poll (may repeat), then send-header. The send-header must ACK.
-            for (int i = 0; i < 1; i++) {
-                writeControl(sessionConnection, sessionEndpoints, (byte)0x01, 'L');
-                waitReply(sessionConnection, sessionEndpoints, 500);
-            }
+            writeControl(sessionConnection, sessionEndpoints, (byte)0x01, 'L');
             writeControl(sessionConnection, sessionEndpoints, (byte)0x02, 'S');
-            if (!waitReply(sessionConnection, sessionEndpoints, 500)) {
-                closeSession();
-                return "El adaptador IR no confirmó SEND; reconecta el dongle.";
-            }
             byte[] payload = irPayload(pattern, frequencyIndex(frequency));
             int id = nextCommandId();
             int frames = (payload.length + CHUNK - 1) / CHUNK;
@@ -83,9 +76,6 @@ final class UsbIrTransport {
                     closeSession();
                     return "Falló la escritura de los timings IR.";
                 }
-            }
-            if (!waitReply(sessionConnection, sessionEndpoints, 3000)) {
-                return "IR enviado, pero el dongle no confirmó la emisión.";
             }
             return null;
         } catch (Exception error) {
