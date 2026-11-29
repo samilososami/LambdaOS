@@ -1679,8 +1679,8 @@
     },
     {
       "path": "alpha/docs/lambda-cli-2026-11-29.md",
-      "bytes": 1859,
-      "sha256": "9d8cd6928a227a05334f0e8387f59b13b1157134b8683a14446949db74d6efb1"
+      "bytes": 2116,
+      "sha256": "39f5e50dce9107893bd29eb9fadae7fddba5088de2376c4f805f0289579b6273"
     },
     {
       "path": "alpha/docs/lex-connect-2026-11-24.md",
@@ -4704,8 +4704,8 @@
     },
     {
       "path": "alpha/scripts/lambda-cli",
-      "bytes": 11342,
-      "sha256": "b64c7b5cde87afba3e5345820814a8ff31b22e6193b822635f8386624f7a95ca"
+      "bytes": 13715,
+      "sha256": "163ec2f5eaa840190645421146cea57be7570d6a122f2a62283e449d53bc184f"
     },
     {
       "path": "alpha/scripts/make_clean_install_ota.sh",

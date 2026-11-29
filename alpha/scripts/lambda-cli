@@ -34,6 +34,39 @@ def die(message: str, code: int = 1):
     raise SystemExit(code)
 
 
+def adb_devices() -> list[str]:
+    try:
+        output = adb(None, "devices")
+    except SystemExit:
+        return []
+    found = []
+    for line in output.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) >= 2 and parts[1] == "device":
+            found.append(parts[0])
+    return found
+
+
+def detect_serial(interactive: bool = False) -> str | None:
+    env = os.environ.get("LAMBDA_SERIAL")
+    if env:
+        return env
+    found = adb_devices()
+    if len(found) == 1:
+        return found[0]
+    if len(found) > 1:
+        print("Dispositivos ADB:")
+        for i, value in enumerate(found, 1):
+            print(f"  [{i}] {value}")
+        if not interactive:
+            die("hay varios dispositivos; usa --serial o LAMBDA_SERIAL")
+        try:
+            choice = input("Elige dispositivo [1]: ").strip() or "1"
+            return found[int(choice) - 1]
+        except Exception:
+            die("selección de dispositivo inválida")
+    return None
+
 def serial_arg() -> str | None:
     if "--serial" in sys.argv:
         index = sys.argv.index("--serial")
@@ -252,13 +285,8 @@ def usage():
     print("  --payload sin valor abrirá el editor en la fase 2")
 
 
-def main():
-    serial = serial_arg()
-    args = sys.argv[1:]
-    if not args or args[0] in ("-h", "--help", "help"):
-        usage()
-        return
-    if args[0] in ("bluetooth.badble", "badble"):
+def dispatch(args: list[str], serial: str | None):
+    if args and args[0] in ("bluetooth.badble", "badble"):
         args = args[1:]
     if not args or args[0] == "status":
         cmd_status(serial)
@@ -298,6 +326,53 @@ def main():
     if payload is None:
         die("falta --payload (el editor interactivo es fase 2)")
     cmd_run(serial, {"hosts": hosts, "payload": payload, "interval": interval})
+
+
+def repl(serial: str | None):
+    print(BANNER)
+    serial = serial or detect_serial(True)
+    print(f"ADB: {serial or 'sin dispositivo'}")
+    print("Comandos: status · discoverable · select <host...> · --host <host> --payload <texto|archivo>")
+    print("Escribe help, exit o Ctrl-D para salir.\n")
+    while True:
+        try:
+            line = input("lambda-cli> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return
+        if not line:
+            continue
+        if line in ("exit", "quit"):
+            return
+        if line in ("help", "?"):
+            usage()
+            continue
+        try:
+            args = shlex.split(line)
+        except ValueError as error:
+            print(f"error: {error}", file=sys.stderr)
+            continue
+        try:
+            # Keep the chosen serial while it is online; only re-detect after a disconnect.
+            current = serial if serial and serial in adb_devices() else (detect_serial(True) or serial)
+            if current != serial:
+                serial = current
+                print(f"ADB: {serial or 'sin dispositivo'}")
+            dispatch(args, serial)
+        except SystemExit:
+            continue
+
+
+def main():
+    serial = serial_arg()
+    args = sys.argv[1:]
+    if not args:
+        repl(serial)
+        return
+    if args[0] in ("-h", "--help", "help"):
+        usage()
+        return
+    dispatch(args, serial or detect_serial(sys.stdin.isatty()))
 
 
 if __name__ == "__main__":

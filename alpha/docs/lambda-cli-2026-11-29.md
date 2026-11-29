@@ -1,17 +1,19 @@
 # lambda-cli — fase 1 (2026-11-29)
 
-Cliente Python mínimo que actúa como puente ADB → Lambda Core. No reimplementa lógica: usa
-`content call` y las herramientas tipadas de Core.
+Cliente Python **interactivo** que actúa como puente ADB → Lambda Core. No reimplementa lógica: usa
+`content call` y las herramientas tipadas de Core. Al ejecutar `lambda-cli` sin argumentos entra en
+un REPL con banner, autodetección de serial y prompt `lambda-cli>`; también acepta un comando único
+para scripts.
 
 ## Uso
 
 ```bash
-LAMBDA_SERIAL=USB_OR_WIFI_SERIAL alpha/scripts/lambda-cli status
-LAMBDA_SERIAL=... alpha/scripts/lambda-cli bluetooth.badble discoverable
-LAMBDA_SERIAL=... alpha/scripts/lambda-cli bluetooth.badble select s23u
-LAMBDA_SERIAL=... alpha/scripts/lambda-cli bluetooth.badble --host s23u --payload "STRING hola\nENTER"
-LAMBDA_SERIAL=... alpha/scripts/lambda-cli bluetooth.badble --host s23u --payload LambduckyScript.txt
-LAMBDA_SERIAL=... alpha/scripts/lambda-cli bluetooth.badble --payload "WAIT 2000"
+LAMBDA_SERIAL=192.168.1.146:5555 alpha/scripts/lambda-cli status
+LAMBDA_SERIAL=... lambda-cli bluetooth.badble discoverable
+LAMBDA_SERIAL=... lambda-cli bluetooth.badble select s23u
+LAMBDA_SERIAL=... lambda-cli bluetooth.badble --host s23u --payload "STRING hola\nENTER"
+LAMBDA_SERIAL=... lambda-cli bluetooth.badble --host s23u --payload LambduckyScript.txt
+LAMBDA_SERIAL=... lambda-cli bluetooth.badble --payload "WAIT 2000"
 ```
 
 - `--keys-interval` 5–200 ms; por defecto **5 ms**.
@@ -32,5 +34,7 @@ diálogo** con la app actual. Para automatizarlo habría que instalar Lambda com
 
 - Verificado con el S23U: `status` lista `s23u`, `select` lo marca, y `--payload LambduckyScript.txt`
   completó 21 pulsaciones con intervalo 5 ms.
-- `lambda-cli` está en `alpha/scripts/lambda-cli`; depende de `adb` en el host.
+- `lambda-cli` está instalado en `/usr/bin/lambda-cli` y `/usr/local/bin/lambda-cli`; el fuente es
+  `alpha/scripts/lambda-cli` y depende de `adb` en el host. Funciona como `kali` y como root
+  (`sudo lambda-cli`) sin ruta absoluta.
 - Web (WebUSB, reutilizando `LexAdb`) queda como fase 1b; compartirá el mismo contrato de comandos.

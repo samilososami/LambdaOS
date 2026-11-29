@@ -956,3 +956,12 @@ calentó el S10 hasta ~76 °C con carga alta):
 - **Reglas**: la animación es solo feedback; no debe cambiar el adaptador, cargar firmware, iniciar escaneos ni pedir permisos por su cuenta. Si el USB requiere permiso, mostrar el estado “pendiente” y dejar que el usuario lo conceda.
 - **Casos límite**: reconexiones y hubs (no repetir la animación en cada reenumeración), varios dispositivos a la vez, pantalla apagada, OTG sin alimentación y adaptadores desconocidos (animación genérica o ninguna).
 - **Estado**: idea, sin diseñar ni implementar. Encaja con el catálogo de adaptadores de Operator/Core y con las pruebas del BT500; no depende de root.
+
+## 2026-11-29 — Tab de infrarrojos (idea)
+
+- Añadir a Operator un **tab de infrarrojos** para aprender, organizar y emitir códigos IR. En el S10 no hay emisor interno, así que la primera vía práctica será un **adaptador IR USB por OTG**; cuando LambdaOS se porte a teléfonos con blaster IR (Xiaomi, Redmi, algunos Samsung/HTC), se usará el emisor interno.
+- **Funciones**: base de datos local de mandos (TV, aire, ventilador, receptor…), búsqueda por marca/modelo, aprendizaje por captura con un receptor IR USB, prueba de un botón, macros/secuencias, importación/exportación de códigos y favoritos. Nada de nube por defecto.
+- **Protocolos**: NEC, NECext, Samsung32, RC5/RC6, Sony SIRC, RCMM, etc.; guardar frecuencia portadora, repeticiones y timing. Para el USB, usar un dispositivo con soporte Linux (USB IR Toy, receptor/emisor Arduino/FTDI) o un HID IR si el kernel lo expone; documentar qué chips funcionan en el kernel 4.14.
+- **UI**: cuarto tab o dentro de «Radio/Herramientas»; mando en pantalla grande, botones táctiles, búsqueda y “aprender botón” guiado. Mantener la identidad near-black/off-white.
+- **Límites**: el S10 no tiene IR interno; el USB requiere OTG y un adaptador compatible; no se implementará jamming ni emisión masiva sobre dispositivos ajenos. La captura de códigos es local y no se publica.
+- **Estado**: idea, sin diseñar ni implementar. Encaja con el futuro soporte multi-dispositivo y con el catálogo de adaptadores USB.
