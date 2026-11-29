@@ -1678,6 +1678,11 @@
       "sha256": "d04fb8fe7a3b22b6a77d83a68a5dc10642fe98566a5be58158d3bb4f42dd54ab"
     },
     {
+      "path": "alpha/docs/lambda-cli-2026-11-29.md",
+      "bytes": 1859,
+      "sha256": "255968038d5ae69913b42da5e08aedcf7263ad19aa660458cd139324aea5b76b"
+    },
+    {
       "path": "alpha/docs/lex-connect-2026-11-24.md",
       "bytes": 8814,
       "sha256": "aaa5533e50b67e15c4b48b9b83562d5b901e5cbf28e0f13ed3e2a728479fb7c0"
@@ -4696,6 +4701,11 @@
       "path": "alpha/scripts/install_wps_dev.py",
       "bytes": 5095,
       "sha256": "2ede62dfefd97ef3197f4f9d291c1ce272a2595aaec588af2ec27861829aa488"
+    },
+    {
+      "path": "alpha/scripts/lambda-cli",
+      "bytes": 11342,
+      "sha256": "b64c7b5cde87afba3e5345820814a8ff31b22e6193b822635f8386624f7a95ca"
     },
     {
       "path": "alpha/scripts/make_clean_install_ota.sh",

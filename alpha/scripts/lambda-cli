@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""lambda-cli: small ADB bridge to Lambda Core.
+
+Phase 1 implements `bluetooth.badble status|discoverable|select` and
+`--host/--payload/--keys-interval`. It is a client, not a second Core.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+URI = "content://org.lambdaproject.lambda.core"
+DEFAULT_DIR = "/sdcard/DuckyScript"
+DEFAULT_SCRIPT = "LambduckyScript.txt"
+STATE = Path.home() / ".config" / "lambda-cli" / "badble.json"
+
+BANNER = r"""
+  _                    _         ____ _     ___
+ | |    __ _ _ __ ___ | |__   / ___| |   |_ _|
+ | |   / _` | '_ ` _ \| '_ \ | |   | |    | |
+ | |__| (_| | | | | | | |_) || |___| |___ | |
+ |_____\__,_|_| |_| |_|_.__/  \____|_____|___|
+"""
+
+
+def die(message: str, code: int = 1):
+    print(f"error: {message}", file=sys.stderr)
+    raise SystemExit(code)
+
+
+def serial_arg() -> str | None:
+    if "--serial" in sys.argv:
+        index = sys.argv.index("--serial")
+        if index + 1 >= len(sys.argv):
+            die("--serial necesita un valor")
+        value = sys.argv[index + 1]
+        sys.argv[index:index + 2] = []
+        return value
+    return os.environ.get("LAMBDA_SERIAL")
+
+
+def adb(serial: str | None, *args: str, timeout: int = 30) -> str:
+    command = ["adb"]
+    if serial:
+        command += ["-s", serial]
+    command += list(args)
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+    except FileNotFoundError:
+        die("adb no está instalado")
+    except subprocess.TimeoutExpired:
+        die("adb ha caducado")
+    if result.returncode != 0:
+        die(result.stderr.strip() or result.stdout.strip() or "adb falló")
+    return result.stdout
+
+
+def shell(serial: str | None, command: str, timeout: int = 30) -> str:
+    return adb(serial, "shell", command, timeout=timeout)
+
+
+def rpc(serial: str | None, method: str, arguments: dict | None = None) -> dict:
+    payload = json.dumps(arguments or {}, ensure_ascii=False, separators=(",", ":"))
+    command = (f"content call --uri {URI} --method {method} "
+               f"--arg {shlex.quote(payload)}")
+    output = shell(serial, command)
+    marker = output.find("json=")
+    if marker < 0:
+        die("respuesta de Lambda Core no reconocida: " + output.strip()[:200])
+    try:
+        value, _ = json.JSONDecoder().raw_decode(output[marker + 5:].lstrip())
+        return value
+    except Exception as error:
+        die("JSON de Lambda Core inválido: " + str(error))
+
+
+def state() -> dict:
+    try:
+        return json.loads(STATE.read_text())
+    except Exception:
+        return {"selected": []}
+
+
+def save_state(value: dict):
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n")
+
+
+def bonded(serial: str | None) -> list[dict]:
+    response = rpc(serial, "submit", {"tool": "bluetooth.bonded", "args": {},
+                                      "request_id": f"lambda-cli-bonded-{int(time.time() * 1000)}"})
+    if not response.get("ok"):
+        die(response.get("detail") or response.get("error") or "bluetooth.bonded falló")
+    job = wait_job(serial, response["job"]["id"])
+    if job.get("state") not in ("completed", "partial"):
+        die(f"bluetooth.bonded: {job.get('state')} {job.get('error') or ''}")
+    return job.get("result", {}).get("devices", [])
+
+
+def ensure_defaults(serial: str | None):
+    shell(serial, f"mkdir -p {shlex.quote(DEFAULT_DIR)}")
+    path = f"{DEFAULT_DIR}/{DEFAULT_SCRIPT}"
+    exists = shell(serial, f"[ -f {shlex.quote(path)} ] && echo yes || echo no").strip()
+    if exists != "yes":
+        shell(serial, f"printf '%s\\n' 'STRING Welcome from LambdaOS' > {shlex.quote(path)}")
+
+
+def print_hosts(devices: list[dict], selected: list[str]):
+    print("Hosts:")
+    if not devices:
+        print("No devices connected")
+        return
+    selected_set = {x.lower() for x in selected}
+    for device in devices:
+        name = device.get("name") or device.get("address")
+        mark = " *" if (device.get("address", "").lower() in selected_set or
+                       name.lower() in selected_set) else ""
+        print(f"{name}{mark}")
+    if any(selected_set):
+        print("\nseleccionados: " + ", ".join(selected))
+
+
+def resolve_hosts(devices: list[dict], names: list[str]) -> list[dict]:
+    found = []
+    for wanted in names:
+        matches = [d for d in devices
+                   if wanted.lower() in (d.get("name", "").lower(), d.get("address", "").lower())]
+        if not matches:
+            die(f"host no emparejado: {wanted}")
+        if len({d["address"] for d in matches}) > 1:
+            die(f"host ambiguo: {wanted}")
+        found.append(matches[0])
+    return found
+
+
+def cmd_status(serial: str | None):
+    devices = bonded(serial)
+    print_hosts(devices, state().get("selected", []))
+
+
+def cmd_select(serial: str | None, names: list[str]):
+    devices = bonded(serial)
+    if not names:
+        print_hosts(devices, state().get("selected", []))
+        return
+    chosen = resolve_hosts(devices, names)
+    save_state({"selected": [d["address"] for d in chosen]})
+    print_hosts(devices, [d["address"] for d in chosen])
+
+
+def cmd_discoverable(serial: str | None):
+    shell(serial, "am start -a android.bluetooth.adapter.action.REQUEST_DISCOVERABLE "
+                  "--ei android.bluetooth.adapter.extra.DISCOVERABLE_DURATION 120")
+    print("Allowing devices to discover...")
+    print("Acepta el aviso en el S10 y empareja el host desde el otro dispositivo.")
+
+
+def payload_text(serial: str | None, value: str) -> str:
+    value = value.strip()
+    if value == "-":
+        return sys.stdin.read()
+    path = value
+    if not value.startswith("/"):
+        candidate = f"{DEFAULT_DIR}/{value}"
+        exists = shell(serial, f"[ -f {shlex.quote(candidate)} ] && echo yes || echo no").strip()
+        if exists == "yes":
+            path = candidate
+        elif value.lower().endswith(".txt"):
+            die(f"no existe {candidate}")
+        else:
+            return value.replace("\\n", "\n")
+    output = shell(serial, f"cat {shlex.quote(path)}")
+    if not output:
+        die(f"archivo vacío o ilegible: {path}")
+    return output
+
+
+def wait_job(serial: str | None, job_id: str) -> dict:
+    last = ""
+    for _ in range(300):
+        response = rpc(serial, "get", {"id": job_id})
+        if not response.get("ok"):
+            die(response.get("detail") or response.get("error") or "get falló")
+        job = response.get("job", {})
+        progress = job.get("progress") or {}
+        status = progress.get("status") or progress.get("profile") or ""
+        if status and status != last:
+            print(status)
+            last = status
+        if job.get("state") not in ("queued", "running"):
+            return job
+        time.sleep(0.4)
+    die("job timeout")
+
+
+def cmd_run(serial: str | None, options: dict):
+    ensure_defaults(serial)
+    devices = bonded(serial)
+    selected = state().get("selected", [])
+    hosts = resolve_hosts(devices, options["hosts"]) if options["hosts"] else []
+    if not hosts:
+        hosts = [d for d in devices if d.get("address") in selected]
+    if not hosts:
+        die("no hay host seleccionado; usa select <host> o --host <host>")
+    payload = payload_text(serial, options["payload"])
+    if not payload.strip():
+        die("el payload está vacío")
+    interval = options["interval"]
+    print(f"Payload: {len(payload)} caracteres · intervalo {interval} ms · {len(hosts)} host(s)")
+    scan = rpc(serial, "submit", {"tool": "bluetooth.scan_all", "args": {"seconds": 6},
+                                  "request_id": f"lambda-cli-scan-{int(time.time())}"})
+    if not scan.get("ok"):
+        die(scan.get("detail") or scan.get("error") or "scan_all falló")
+    scan_job = wait_job(serial, scan["job"]["id"])
+    if scan_job.get("state") not in ("completed", "partial"):
+        die(f"scan_all: {scan_job.get('state')}")
+    snapshot = scan["job"]["id"]
+    for host in hosts:
+        name = host.get("name") or host.get("address")
+        print(f"Ejecutando en {name}...")
+        response = rpc(serial, "submit", {
+            "tool": "bluetooth.badble",
+            "args": {"snapshot_id": snapshot, "address": host["address"],
+                     "payload": payload, "delay_ms": interval,
+                     "name": "LambdaBLE", "authorized": True},
+            "request_id": f"lambda-cli-badble-{int(time.time() * 1000)}",
+        })
+        if not response.get("ok"):
+            die(response.get("detail") or response.get("error") or "badble falló")
+        job = wait_job(serial, response["job"]["id"])
+        print(f"Resultado: {job.get('state')} {job.get('error') or ''}".rstrip())
+        if job.get("state") != "completed":
+            raise SystemExit(2)
+
+
+def usage():
+    print(BANNER)
+    print("uso: lambda-cli ... [--serial SERIAL]")
+    print("  lambda-cli bluetooth.badble status")
+    print("  lambda-cli bluetooth.badble discoverable")
+    print("  lambda-cli bluetooth.badble select s23u [fsociety]")
+    print("  lambda-cli bluetooth.badble --host s23u --payload 'STRING hola\\nENTER'")
+    print("  lambda-cli bluetooth.badble --host s23u --payload LambduckyScript.txt")
+    print("  lambda-cli bluetooth.badble --host s23u --payload /sdcard/DuckyScript/test.txt")
+    print("  --keys-interval 5..200 (default 5)")
+    print("  --payload sin valor abrirá el editor en la fase 2")
+
+
+def main():
+    serial = serial_arg()
+    args = sys.argv[1:]
+    if not args or args[0] in ("-h", "--help", "help"):
+        usage()
+        return
+    if args[0] in ("bluetooth.badble", "badble"):
+        args = args[1:]
+    if not args or args[0] == "status":
+        cmd_status(serial)
+        return
+    if args[0] == "discoverable":
+        cmd_discoverable(serial)
+        return
+    if args[0] == "select":
+        cmd_select(serial, args[1:])
+        return
+    hosts, payload, interval = [], None, 5
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg == "--host":
+            if index + 1 >= len(args):
+                die("--host necesita un valor")
+            hosts.append(args[index + 1])
+            index += 2
+        elif arg == "--payload":
+            if index + 1 >= len(args) or args[index + 1].startswith("--"):
+                die("el editor interactivo llega en la fase 2; usa --payload <texto|archivo>")
+            payload = args[index + 1]
+            index += 2
+        elif arg in ("--keys-interval", "--interval"):
+            if index + 1 >= len(args):
+                die(f"{arg} necesita un valor")
+            try:
+                interval = int(args[index + 1])
+            except ValueError:
+                die(f"{arg} debe ser un número")
+            if interval < 5 or interval > 200:
+                die("--keys-interval debe estar entre 5 y 200")
+            index += 2
+        else:
+            die(f"opción desconocida: {arg}")
+    if payload is None:
+        die("falta --payload (el editor interactivo es fase 2)")
+    cmd_run(serial, {"hosts": hosts, "payload": payload, "interval": interval})
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\ninterrumpido")
+        raise SystemExit(130)
