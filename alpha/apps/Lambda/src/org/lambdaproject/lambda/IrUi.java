@@ -1,5 +1,9 @@
 package org.lambdaproject.lambda;
 
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Typeface;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -27,10 +31,28 @@ final class IrUi {
     private JSONArray models = new JSONArray();
     private int modelIndex;
     private String status = "";
+    private boolean receiverRegistered;
+    private final BroadcastReceiver usbReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            controller.refresh();
+            if (screen.equals("landing")) render();
+        }
+    };
 
     IrUi(MainActivity activity) {
         a = activity;
         controller = new IrController(activity.getApplicationContext());
+        try {
+            a.registerReceiver(usbReceiver, new IntentFilter(UsbIrTransport.ACTION_PERMISSION), Context.RECEIVER_EXPORTED);
+            receiverRegistered = true;
+        } catch (Exception ignored) {}
+    }
+
+    void close() {
+        if (receiverRegistered) {
+            try { a.unregisterReceiver(usbReceiver); } catch (Exception ignored) {}
+            receiverRegistered = false;
+        }
     }
 
     void landing() { screen = "landing"; a.navigate("ir"); }
@@ -89,6 +111,9 @@ final class IrUi {
         statusCard.addView(refresh, new LinearLayout.LayoutParams(a.dp(52), a.dp(52)));
         a.card(statusCard, a.surface, 14);
         a.content.addView(statusCard, new LinearLayout.LayoutParams(-1, -2));
+        if (controller.externalNeedsPermission()) {
+            a.button(a.tr("Permitir USB IR", "Allow USB IR"), () -> controller.requestUsbPermission(a));
+        }
         a.space(a.content, 16);
 
         card("Universal remotes", a.tr("Elige dispositivo, marca y prueba el mando paso a paso.",
@@ -157,6 +182,10 @@ final class IrUi {
             list.removeAllViews();
             String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
             JSONArray cats = categories();
+            if (cats == null) {
+                list.addView(a.text(a.tr("No se pudo cargar el catálogo IR.", "Could not load the IR catalog."), 14, false, a.secondary));
+                return;
+            }
             for (int i = 0; i < cats.length(); i++) {
                 JSONObject cat = cats.optJSONObject(i);
                 if (cat == null) continue;
@@ -251,6 +280,7 @@ final class IrUi {
         a.space(a.content, 12);
         String trial = m.optString("trial", "Power");
         a.button("▶ " + trial, () -> transmit(m, trial));
+        if (!status.isEmpty()) a.fact(a.tr("Último envío", "Last send"), status);
         a.button(a.tr("Funciona · abrir mando", "It works · open remote"), () -> { screen = "remote"; render(); });
         a.button(a.tr("No funciona · siguiente", "Does not work · next"), () -> {
             modelIndex++;
@@ -298,6 +328,7 @@ final class IrUi {
         String error = controller.transmit(signal.optInt("frequency", 38000), pattern);
         if (error != null) { status = error; a.notice(error); }
         else { status = a.tr("Enviado: ", "Sent: ") + name; a.notice(status); }
+        render();
     }
 
     private void copyRemote() {

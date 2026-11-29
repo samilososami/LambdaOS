@@ -144,6 +144,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if(badble!=null)badble.close();
+        if(ir!=null)ir.close();
         operator.destroy();
         handshake.destroy();
         ap.destroy();
