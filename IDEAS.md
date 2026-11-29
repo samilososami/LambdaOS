@@ -5,6 +5,7 @@ Registro de ideas y decisiones del proyecto. Las propuestas de este documento se
 Las nuevas ideas se añadirán aquí con fecha, sin borrar el historial de decisiones. Si cambia una idea, se indicará qué sustituye. El texto para GitHub se mantiene como borrador hasta comprobar sus promesas.
 
 ## TO-DO — pendientes de verificar o corregir
+- [ ] **Arreglar infrarrojos** (2026-11-29): el catálogo y la UI están integrados y el Tiqiaa Tview enumera, pero la emisión física sigue sin funcionar con LambdaOS; ZaZa sí emite tras replug. Continuar desde el protocolo capturado (poll/send/data, reportes de 61 bytes, contadores y ACKs) y no dar el tab por terminado hasta validar LED y TV/barra.
 
 Lista viva de comprobaciones y arreglos aplazados. Se actualiza aquí, sin tocar el historial fechado.
 
@@ -997,3 +998,29 @@ calentó el S10 hasta ~76 °C con carga alta):
   y una revisión de copy en inglés/español. Mantener el enfoque near-black/off-white y nada de
   dependencias o telemetría externas.
 - **Estado**: idea; la CLI ya funciona en `/cli`, pero la web global aún no se ha replanteado.
+
+#### Investigación Lockdown — 2026-11-29
+
+- **Android ya tiene una base software**: *Sensors off* (Android 10+) bloquea cámara, micrófono y
+  sensores vía `SensorPrivacyService`; la cámara recibe `ERROR_CAMERA_DISABLED` y el micrófono
+  devuelve silencio. **No corta alimentación ni es hardware**: las llamadas telefónicas usan otra
+  ruta de audio y pueden seguir accediendo al micrófono. Fuente:
+  <https://source.android.com/docs/core/interaction/sensors/sensors-off>.
+- **S10**: no tiene interruptores físicos de cámara/micrófono. Los módulos de cámara van por
+  conectores FPC y se pueden desconectar físicamente, pero los micrófonos están soldados a la placa;
+  no es una función de software. Un corte de rail de cámara/mic exigiría tocar kernel/PMIC y validar
+  el esquema eléctrico, y podría afectar a otros periféricos. No se puede prometer “apagado
+  hardware” solo por revocar permisos.
+- **Radios**: Wi-Fi, BT, NFC y GNSS se pueden apagar por API; la telefonía requiere modo avión/radio
+  off y no garantiza un corte físico del módem/baseband. Para aislamiento real hace falta una
+  funda Faraday o apagar el teléfono, no solo Lockdown.
+- **Uso real**: conversaciones sensibles (fuentes, reuniones, bufete, trabajo de campo), viajes y
+  controles fronterizos, sospecha de spyware, preservación antes de una incautación, debrief de
+  pentest y “modo silencio” para evitar emisiones accidentales. Debe ser reversible y no borrar
+  datos; no sustituye a apagar el teléfono ni a una Faraday.
+- **UX**: activación desde Operator/Quick Settings/botón físico con confirmación, tabla de estado
+  (cámara, mic, radios), aviso de que no habrá llamadas/emergencias, salida autenticada y recibo
+  local. Si el micrófono está bloqueado, la wake word de Lamb debe parar también.
+- **Fases**: (1) Lockdown software con Sensors Off + APIs de radio/telefonía y estado honesto;
+  (2) intento de power-down de cámara/mic vía kernel solo si el S10 lo permite y se mide;
+  (3) no presentar hardware hasta validarlo. La UI debe distinguir “software” de “hardware verificado”.
