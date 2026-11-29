@@ -636,7 +636,7 @@ def _editor_prompt(stdscr, prompt, default=""):
             return None
         if key in ("\n", "\r", curses.KEY_ENTER):
             return text
-        if key == "\x1b":
+        if key in ("\x1b", "\x03"):
             return None
         if key in ("\x7f", "\b", curses.KEY_BACKSPACE):
             text = text[:-1]
@@ -760,8 +760,8 @@ def _editor_save(stdscr, serial, lines, current):
         return current, "nombre inválido"
     if not name.lower().endswith(".txt"):
         name += ".txt"
-    if "/" in name and not name.startswith("/"):
-        return current, "usa un nombre simple o una ruta absoluta"
+    if "/" in name and not name.startswith(DEFAULT_DIR + "/"):
+        return current, "guarda dentro de " + DEFAULT_DIR
     path = name if name.startswith("/") else f"{DEFAULT_DIR}/{name}"
     try:
         ensure_defaults(serial)

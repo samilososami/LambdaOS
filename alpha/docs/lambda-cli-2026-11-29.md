@@ -60,4 +60,5 @@ diálogo** con la app actual. Para automatizarlo habría que instalar Lambda com
   con filtro y rutas que empiezan por `/`; `^K` borra la línea; `^Z`/`^Y` undo/redo; `^X` sale.
 - `Ctrl-E` en el navegador abre un archivo para editarlo; `Enter` lo importa como buffer nuevo.
 - El editor es una primera versión curses: portapapeles del terminal (`Ctrl+Shift+C/V`) y
-  `Ctrl+Enter` no se pueden distinguir de forma fiable; se usa `Ctrl-E` para editar.
+  `Ctrl+Enter` no se pueden distinguir de forma fiable; se usa `Ctrl-E` para editar. `Ctrl+C`
+  cancela el diálogo de guardado. Los guardados quedan restringidos a `/sdcard/DuckyScript`.
