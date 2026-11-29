@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.lambdaproject.lambda" android:versionCode="111" android:versionName="0.2.0-operator.91">
+    package="org.lambdaproject.lambda" android:versionCode="114" android:versionName="0.2.0-operator.94">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -38,6 +38,9 @@
         <activity android:name=".CoolingActivity" android:exported="false"
             android:screenOrientation="locked" android:configChanges="orientation|screenSize" />
         <!-- Opened by the LEX web page over adb to ask, on the phone, for screen consent. -->
+        <activity android:name=".WebCliAuthActivity" android:exported="true"
+            android:launchMode="singleTop" android:excludeFromRecents="true"
+            android:screenOrientation="portrait" android:theme="@style/AppTheme" />
         <activity android:name=".ConsentActivity" android:exported="true"
             android:launchMode="singleTop" android:excludeFromRecents="true"
             android:theme="@style/AppTheme" />

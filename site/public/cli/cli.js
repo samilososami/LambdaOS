@@ -39,6 +39,13 @@
       close: rawAdb.close,
       deviceName: rawAdb.deviceName,
       core: rawAdb.core,
+      showWebCliApproval: (request, client, origin) => {
+        if (!/^[A-Za-z0-9-]{1,80}$/.test(request)) throw new Error("invalid approval request");
+        return rawAdb.shell("am start -n org.lambdaproject.lambda/.WebCliAuthActivity"
+          + " --es request " + shellQuote(request)
+          + " --es client " + shellQuote(client)
+          + " --es origin " + shellQuote(origin));
+      },
       readFile: (path) => {
         if (!allowedPath(path)) throw new Error("path outside " + DEFAULT_DIR);
         return rawAdb.shell("cat " + shellQuote(path));
@@ -119,7 +126,12 @@
       client: "Lambda CLI Web", origin: location.origin,
     }, true);
     state.approvalId = request.request_id;
-    print("Approval requested on the S10: \"El ordenador conectado solicita acceder a CLI web\".", "dim");
+    try {
+      await window.LexAdb.showWebCliApproval(request.request_id, "Lambda CLI Web", location.origin);
+      print("Approval screen opened on the S10. Tap Permitir or Denegar.", "dim");
+    } catch (_) {
+      print("Could not open the full-screen prompt; use the S10 notification instead.", "dim");
+    }
     for (let i = 0; i < 240; i++) {
       const reply = await core("web_cli_status", { request_id: state.approvalId }, true);
       if (reply.state === "allowed") {

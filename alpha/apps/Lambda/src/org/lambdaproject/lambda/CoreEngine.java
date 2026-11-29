@@ -228,7 +228,7 @@ final class CoreEngine {
             }
             case "catalog": keys(r); return catalog();
             case "status":
-                keys(r);return new JSONObject().put("ok",true).put("schema_version",1).put("version","0.2.0-operator.91")
+                keys(r);return new JSONObject().put("ok",true).put("schema_version",1).put("version","0.2.0-operator.94")
                     .put("pid",android.os.Process.myPid()).put("active",running.size()).put("tools",new JSONArray(Arrays.asList(TOOLS)))
                     .put("privilege","Android API + explicit allowlisted maintenance root worker; no arbitrary shell").put("storage","private SQLite; recent 200 jobs in list; receipts retained");
             case "badble_status": keys(r);return new JSONObject().put("ok",true).put("result",AuditTools.badbleStatusNow(context));
@@ -715,6 +715,9 @@ final class CoreEngine {
      *  main thread: touches only concurrent maps and the trusted-set lock. */
     void decideWebCli(String request,String state){
         if(webCliStates.containsKey(request))webCliStates.put(request,state);
+    }
+    boolean isWebCliRequestPending(String request){
+        return request!=null&&"pending".equals(webCliStates.get(request));
     }
     void decideConnect(String host,String state){
         if(!Arrays.asList("allowed","denied","trusted").contains(state))return;

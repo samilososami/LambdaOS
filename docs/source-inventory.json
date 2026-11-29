@@ -9,8 +9,8 @@
     },
     {
       "path": "alpha/apps/Lambda/AndroidManifest.xml",
-      "bytes": 4959,
-      "sha256": "8f7fd3144848743253ebc4690b03b9e87365fc15ca6b2972c2fab0cc0c5fb04a"
+      "bytes": 5197,
+      "sha256": "4d07ce35f88e24ca7905b83673b2c96bf015b3d5223e43f05998d44128896783"
     },
     {
       "path": "alpha/apps/Lambda/HANDSHAKE-DESIGN.md",
@@ -274,8 +274,8 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreEngine.java",
-      "bytes": 73454,
-      "sha256": "27e23a5375833ff1dffd6667c3053961155ac4d895eb8ced2d088e1354fb28d4"
+      "bytes": 73587,
+      "sha256": "5248cc024cb2218e806e5aa56df77aafb32fda354d3a603c39c5f1d34e966f84"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreProvider.java",
@@ -406,6 +406,11 @@
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/VulnCatalog.java",
       "bytes": 5332,
       "sha256": "d6cece7279fb128d4cec2f2627303caac44d88ccf4b19e67ca12b8cbd50ab4dc"
+    },
+    {
+      "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/WebCliAuthActivity.java",
+      "bytes": 7131,
+      "sha256": "43844b73f8cb0e019ead781a7a37048bd1e3a710c441c0597f512d09bcc8c725"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/WifiFrames.java",
@@ -1629,8 +1634,8 @@
     },
     {
       "path": "alpha/docs/bluetooth-badble-2026-11-29.md",
-      "bytes": 5735,
-      "sha256": "f66dc03a711058fb56bf517519a2be860979e55ef142ec3f721a7fb5cf91da6d"
+      "bytes": 6140,
+      "sha256": "f47b16fd18151abc7abfb41428185c51ae3f28fa8eb1eb23ac69d971240ce32f"
     },
     {
       "path": "alpha/docs/bluetooth-bluez-sdp-2026-11-29.md",

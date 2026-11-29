@@ -30,8 +30,8 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
 
 ## Estado y prueba
 
-- - `0.2.0-operator.91` (versionCode 111), APK sha256
-  `b13fc4b52d9bc4f0831b2a645132ff8afab440979df3a98532f673026350cf60`.
+- - `0.2.0-operator.94` (versionCode 114), APK sha256
+  `524dc954efb9559b5bd58297485cb932226dc023eac21fb3853b9c86c8add2cb`.
 - Verificado: la ficha abre, registra el perfil HID (`Teclado HID activo`), el PC descubre el S10
   como `LambdaOperator` y aparece el botón de visibilidad.
 - **Pendiente**: validar una inyección de teclas real en el host (el puente Core se probó con `WAIT`,
@@ -97,3 +97,10 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
 - `web_submit` requires the approved request id and a per-request token; unapproved/mismatched
   submissions return `web_cli_not_authorized` / `web_cli_token_mismatch`.
 - Client/origin are stripped of control characters and shown as declared origin, not verified identity.
+
+## Full-screen web consent
+
+- `WebCliAuthActivity` is the LEX-style full-screen prompt: client and declared origin, `Permitir`
+  / `Denegar`, and it disappears on decision. It is started from the WebUSB page with `am start`.
+- `web_submit` requires the approval id and token; unapproved requests are rejected in Core.
+- The notification remains only as a fallback if `am start` cannot open the Activity.

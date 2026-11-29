@@ -986,3 +986,14 @@ calentó el S10 hasta ~76 °C con carga alta):
   privilegiado que intercepte la solicitud); no es una app normal. Hay que mantener authenticated
   ADB, SELinux enforcing y las claves existentes, y definir el protocolo antes de modificar `adbd`.
 - **Estado**: idea, sin diseñar ni implementar. Se hará junto con la reconstrucción de la ROM.
+
+## 2026-11-29 — Mejorar la web en general (idea)
+
+- Revisar la web pública con calma: no solo `/cli`, también la home, navegación, jerarquía visual,
+  rendimiento, SEO, accesibilidad y consistencia móvil/desktop. Convertir la CLI web en una sección
+  más del sistema visual de LambdaOS, no en una página aislada.
+- Ideas: navegación más clara hacia herramientas, estados vacíos/cargando/error, tipografía y
+  microinteracciones contenidas, enlaces compartibles a comandos, documentación de Core integrada,
+  y una revisión de copy en inglés/español. Mantener el enfoque near-black/off-white y nada de
+  dependencias o telemetría externas.
+- **Estado**: idea; la CLI ya funciona en `/cli`, pero la web global aún no se ha replanteado.
