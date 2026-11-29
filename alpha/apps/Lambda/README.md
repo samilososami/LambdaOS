@@ -115,6 +115,9 @@ in effect and cached results are identified as such.
 | `bluetooth.audit_target` | `snapshot_id`, `address`, `authorized` | Per-target audit: advertisements/SDP plus bounded reads of readable GATT characteristics; no writes or subscriptions, but a protected read may trigger Android pairing |
 | `bluetooth.sdp` | `snapshot_id`, `address`, `authorized` | Read-only Classic SDP through the external BT500/hci0 with the fixed `sdptool`; no pairing, RFCOMM or writes |
 | `bluetooth.write_probe` | `snapshot_id`, `address`, `characteristic_uuid`, `authorized` | One 0x00 write to a writable BLE characteristic; no retries or fuzzing; exposes unauthenticated write acceptance |
+| `bluetooth.badble_status` | none | Paired HID hosts and current connection state |
+| `bluetooth.badble_connect` | `snapshot_id`, `address`, optional `name`, `authorized` | S10-initiated HID connection; held outside the Core executor; stop via notification or `badble_disconnect` |
+| `bluetooth.badble_disconnect` | none | Stop the Core BadBLE HID session |
 | `bluetooth.badble` | `snapshot_id`, `address`, `payload`, optional `delay_ms`/`name`, `authorized` | HID DuckyScript to a paired host through CoreService; notification/stop; no pairing created |
 | `usb.inventory` | none | Host-mode peripherals, VID/PID, classes, interfaces and endpoints |
 | `usb.audit` | none | HID/storage/composite classes and the local ADB setting |

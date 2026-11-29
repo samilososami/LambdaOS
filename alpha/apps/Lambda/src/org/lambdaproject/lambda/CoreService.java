@@ -105,6 +105,9 @@ public final class CoreService extends Service {
                     refresh();
                     break;
                 }
+                case "badble_disconnect":{
+                    BadBleSession.stop();refresh();break;
+                }
                 case "dismiss_display":{
                     int displayId=i.getIntExtra("display",-1);
                     if(displayId>=0){

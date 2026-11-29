@@ -19,7 +19,9 @@ LAMBDA_SERIAL=... lambda-cli bluetooth.badble --payload "WAIT 2000"
 - `--keys-interval` 5–200 ms; por defecto **5 ms**.
 - `--payload` literal admite `\n`; si es un `.txt` se busca en `/sdcard/DuckyScript`.
 - Ruta absoluta con `/` para archivos externos.
-- `select` guarda las direcciones en `~/.config/lambda-cli/badble.json`; `status` marca el host con `*`.
+- `select` guarda las direcciones en `~/.config/lambda-cli/badble.json`; `status` marca el host
+  seleccionado con `*` y muestra `[connected]` si el S10 mantiene una conexión HID.
+- `connect <host>` inicia la conexión desde el S10; `disconnect` la detiene. No crea pairing.
 - `--payload` sin valor abrirá el editor en la fase 2.
 - El CLI crea `/sdcard/DuckyScript/LambduckyScript.txt` si no existe (contenido `STRING Welcome from LambdaOS`).
 

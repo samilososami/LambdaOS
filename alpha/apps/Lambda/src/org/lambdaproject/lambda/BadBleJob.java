@@ -64,7 +64,7 @@ final class BadBleJob {
                 .put("summary","BadBLE "+outcome.get()+" · "+payload.length()+" caracteres")
                 .put("scope","HID keystrokes sent to a paired, user-selected host through the public BluetoothHidDevice API. No pairing was created by the job.");
         }finally{
-            engine.cancel();engine.close();
+            engine.close();
             if(renamed&&previous!=null)try{adapter.setName(previous);}catch(Exception ignored){}
         }
     }

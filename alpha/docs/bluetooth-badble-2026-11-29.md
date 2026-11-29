@@ -30,8 +30,8 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
 
 ## Estado y prueba
 
-- `0.2.0-operator.72` (versionCode 92), APK sha256
-  `e5f855f32c35986440f8ac467fc4977033bda5bf55749a1823892fac0bd90034`.
+- `0.2.0-operator.79` (versionCode 99), APK sha256
+  `2aeb01c5eeac679bdcdce530453bb564136e4e84ba316dcd0c8225deb8d6cbaa`.
 - Verificado: la ficha abre, registra el perfil HID (`Teclado HID activo`), el PC descubre el S10
   como `LambdaOperator` y aparece el botón de visibilidad.
 - **Pendiente**: validar una inyección de teclas real en el host (el puente Core se probó con `WAIT`,
@@ -49,3 +49,16 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
   `Bluetooth BadBLE · LambdaBLE · <host>` con **Detener**, y `cancel` dejó el job en `cancelled`.
 - No crea pairing; el host debe estar emparejado y autorizado. La ficha de Operator sigue siendo la
   vía para elegir host/payload y ver el estado en pantalla.
+
+## Conexión iniciada desde el S10 (2026-11-29)
+
+- La ficha muestra cada host como `emparejado` o `conectado` y permite iniciar la conexión HID
+  desde el S10 tocando el host; también permite desconectarla.
+- Core añade `bluetooth.badble_status` (hosts emparejados + conectados), `bluetooth.badble_connect`
+  y `bluetooth.badble_disconnect`. La sesión de `connect` vive fuera del executor único de Core
+  (para no bloquear `status`/`run`) y se anuncia con una notificación **BadBLE conectado** con
+  acción **Desconectar**.
+- El estado de conexión se comparte entre los procesos `:core` y principal mediante un marcador
+  pequeño en `filesDir`; así CLI y UI ven el mismo host conectado.
+- Probado: conexión S10 → S23U desde la UI y desde `lambda-cli connect s23u`, estado `[connected]`
+  en `lambda-cli status`, y desconexión desde UI/CLI.

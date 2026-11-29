@@ -10,7 +10,7 @@
     {
       "path": "alpha/apps/Lambda/AndroidManifest.xml",
       "bytes": 4958,
-      "sha256": "3ab1b2b1e94630c5d18a004d2ba4990840a63d329af9b4fce9a52685caecb591"
+      "sha256": "4a45a1ef60c5d26644a8756977827e1f2f16f58356dd720911c29ad6098f33e2"
     },
     {
       "path": "alpha/apps/Lambda/HANDSHAKE-DESIGN.md",
@@ -144,8 +144,8 @@
     },
     {
       "path": "alpha/apps/Lambda/README.md",
-      "bytes": 15107,
-      "sha256": "c7c05a6364c056850ecf40092ff05c85d55e403136ad7f1e2aedad809d8639f1"
+      "bytes": 15466,
+      "sha256": "a7f2e5c83cd41dc760bfc7a1554e66129d8c499592ff85a4bca1644c32643675"
     },
     {
       "path": "alpha/apps/Lambda/res/drawable/ic_core.xml",
@@ -209,23 +209,33 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/AuditTools.java",
-      "bytes": 48043,
-      "sha256": "67756daa054193d81946fcad39610ba98b64ebb3ed301b1da21bc1451283c3e8"
+      "bytes": 50275,
+      "sha256": "a540706b54c3c0f5d22760a089b452289797bf9facf52c0db353251d59401e80"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/BadBle.java",
-      "bytes": 13078,
-      "sha256": "b7bcf3e8fe11a5c063c2aa6dde6e146b1cc698c1dace3d88eb96c71fd5186402"
+      "bytes": 14825,
+      "sha256": "6e9b1dcc1d86814241fba868125f80b6d427caf2590ba7bd92e0283f59bbfb01"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/BadBleJob.java",
-      "bytes": 4105,
-      "sha256": "ca0e5433cc33f7cf95b93d6f4bfc6b28f649a5d5595ac2b7185db68532c3cf72"
+      "bytes": 4089,
+      "sha256": "6aa1f6230d5c03f625cec72a81b4d35796df75b31f9340aa3c3148aacafebe7f"
+    },
+    {
+      "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/BadBleSession.java",
+      "bytes": 4058,
+      "sha256": "f204b05fd00a5d5761a2d167b25906159f8341c9f0d98fe3fbf1d50084b4bded"
+    },
+    {
+      "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/BadBleState.java",
+      "bytes": 1533,
+      "sha256": "1c8a294e09779a5872453e8ac90e0a7682a9d0cc1b852a8d8bb57e49fb8e7255"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/BadBleUi.java",
-      "bytes": 13383,
-      "sha256": "f40f657889ae83e0f33e55a65f7749dfba1452f8a5e1922ec0977a158c05ad5e"
+      "bytes": 14096,
+      "sha256": "1f215f844fca93afe1c084735d56024bd09703838f253ef26d087257815e1a3e"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/BenchmarkUi.java",
@@ -264,8 +274,8 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreEngine.java",
-      "bytes": 66939,
-      "sha256": "6fc8c6b71e070efdac141bd1b120e2ebf8d79c0ad7d38a33197b302931a329ff"
+      "bytes": 67783,
+      "sha256": "5d53c3018af986e624a018f35208166f5d4e2cfc898bc42964ddd7d4c30a268a"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreProvider.java",
@@ -274,8 +284,8 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreService.java",
-      "bytes": 11838,
-      "sha256": "41bc6f09f18def0b176d3e064145ecf233c870fe9fc67c5bce6f2560d1a696ba"
+      "bytes": 11957,
+      "sha256": "31447627b9041788909592295bc89d85936d5c24597aa8670189e30614af3e9e"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CrackBenchmark.java",
@@ -1619,8 +1629,8 @@
     },
     {
       "path": "alpha/docs/bluetooth-badble-2026-11-29.md",
-      "bytes": 3127,
-      "sha256": "3ffe53d40654aeec4590edac74e19073dba75dfb8686892cb56241dec6923deb"
+      "bytes": 3982,
+      "sha256": "578292760c7444b144d5b0899e868ab559c6e99bede9c15383d219986eb77bfe"
     },
     {
       "path": "alpha/docs/bluetooth-bluez-sdp-2026-11-29.md",
@@ -1679,8 +1689,8 @@
     },
     {
       "path": "alpha/docs/lambda-cli-2026-11-29.md",
-      "bytes": 2116,
-      "sha256": "39f5e50dce9107893bd29eb9fadae7fddba5088de2376c4f805f0289579b6273"
+      "bytes": 2287,
+      "sha256": "762c9d0315c3c45ac82d7cd9b4a78cebf4c9424735c6b1c40f91e2b8db8c2c65"
     },
     {
       "path": "alpha/docs/lex-connect-2026-11-24.md",
@@ -4704,8 +4714,8 @@
     },
     {
       "path": "alpha/scripts/lambda-cli",
-      "bytes": 13715,
-      "sha256": "163ec2f5eaa840190645421146cea57be7570d6a122f2a62283e449d53bc184f"
+      "bytes": 16006,
+      "sha256": "dee72f256f3e1be08dcb2baa77879e318d196a35dbf600f327f95bd285737e4b"
     },
     {
       "path": "alpha/scripts/make_clean_install_ota.sh",

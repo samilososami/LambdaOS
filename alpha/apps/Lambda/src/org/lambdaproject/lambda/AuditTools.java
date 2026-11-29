@@ -37,6 +37,9 @@ final class AuditTools {
             case "wifi.link":return wifiLink();
             case "wifi.signal":return wifiSignal();
             case "bluetooth.status":return bluetoothStatus();
+            case "bluetooth.badble_status":return badbleStatus();
+            case "bluetooth.badble_connect":return badbleConnect();
+            case "bluetooth.badble_disconnect":return badbleDisconnect();
             case "bluetooth.bonded":return bluetoothBonded();
             case "bluetooth.ble_scan":return bleScan();
             case "bluetooth.classic_scan":return classicScan();
@@ -119,6 +122,30 @@ final class AuditTools {
             .put("summary",seconds+" samples · "+Math.round(sum/(double)seconds)+" dBm average").put("scope","Android-reported RSSI of the existing connection. No throughput or packet-loss test.");
     }
     private BluetoothAdapter bt(boolean enabled){permission(Manifest.permission.BLUETOOTH_CONNECT);BluetoothManager m=c.getSystemService(BluetoothManager.class);BluetoothAdapter a=m==null?null:m.getAdapter();if(a==null)throw new IllegalStateException("bluetooth_unavailable");if(enabled&&!a.isEnabled())throw new IllegalStateException("bluetooth_disabled");return a;}
+    private JSONObject badbleConnect()throws Exception {
+        permission(Manifest.permission.BLUETOOTH_CONNECT);
+        String address=args.getString("address");
+        BadBleSession.start(c,address,args.optString("name","LambdaBLE"));
+        return new JSONObject().put("address",address).put("session",true)
+            .put("summary","BadBLE session started; the HID connection stays outside the Core executor.")
+            .put("scope","HID connection initiated by the S10 to an already paired host. Stop from the notification or bluetooth.badble_disconnect.");
+    }
+    private JSONObject badbleDisconnect()throws Exception{
+        BadBleSession.stop();
+        return new JSONObject().put("session",false).put("summary","BadBLE session stopped.");
+    }
+    private JSONObject badbleStatus()throws Exception {
+        permission(Manifest.permission.BLUETOOTH_CONNECT);BluetoothManager manager=c.getSystemService(BluetoothManager.class);
+        BluetoothAdapter adapter=manager==null?null:manager.getAdapter();if(adapter==null)throw new IllegalStateException("bluetooth_unavailable");
+        Set<String> connected=new HashSet<>();
+        try{for(BluetoothDevice d:manager.getConnectedDevices(BluetoothProfile.HID_DEVICE))connected.add(d.getAddress().toUpperCase(Locale.ROOT));}catch(Exception ignored){}
+        JSONArray rows=new JSONArray();for(BluetoothDevice d:adapter.getBondedDevices()){
+            String name=d.getName();if(name==null)name="";
+            rows.put(new JSONObject().put("address",d.getAddress()).put("name",name).put("bond_state",d.getBondState()).put("connected",connected.contains(d.getAddress().toUpperCase(Locale.ROOT))||BadBleSession.isConnected(d.getAddress())||d.getAddress().equalsIgnoreCase(BadBleState.address(c))));
+        }
+        return new JSONObject().put("devices",rows).put("summary",rows.length()+" paired hosts · "+connected.size()+" connected")
+            .put("scope","Paired HID hosts and current HID profile connections. No pairing is initiated.");
+    }
     private JSONObject bluetoothStatus()throws Exception {
         BluetoothAdapter a=bt(false);return new JSONObject().put("enabled",a.isEnabled()).put("name",a.getName()).put("discovering",a.isDiscovering())
             .put("le_2m_phy",a.isLe2MPhySupported()).put("le_coded_phy",a.isLeCodedPhySupported()).put("extended_advertising",a.isLeExtendedAdvertisingSupported())

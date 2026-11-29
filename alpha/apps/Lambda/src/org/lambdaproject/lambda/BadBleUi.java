@@ -28,6 +28,7 @@ final class BadBleUi implements BadBle.Listener {
             "F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12",
             "GUI","CTRL","ALT","SHIFT","REM"
     };
+    private static volatile BadBleUi current;
     private final MainActivity a;
     private final BadBle engine;
     private final BroadcastReceiver hostReceiver=new BroadcastReceiver(){
@@ -41,14 +42,14 @@ final class BadBleUi implements BadBle.Listener {
     private String payloadText="STRING Hola desde LambdaOS\nENTER";
     private int keyDelay=18;
     private BluetoothDevice target;
-    private boolean running,showing;
+    private boolean running,showing,uiOwned;
     private String badName="LambdaBLE",previousName=null;
     private TextView logView;
     private int suggestionStart=-1,suggestionEnd=-1;
     private String suggestionCommand="";
 
     BadBleUi(MainActivity activity){
-        a=activity;
+        a=activity;current=this;
         engine=new BadBle(activity.getApplicationContext(),this);
         badName=a.getPreferences(0).getString("badble_name","LambdaBLE");
         keyDelay=a.getPreferences(0).getInt("badble_delay",18);
@@ -63,7 +64,7 @@ final class BadBleUi implements BadBle.Listener {
     void landing(){a.navigate("badble");}
     void resume(){if(a.isBadBle()){showing=true;render();}}
     boolean back(){if(running){engine.cancel();return true;}engine.close();restoreName();showing=false;return false;}
-    void close(){showing=false;if(receiverRegistered){try{a.unregisterReceiver(hostReceiver);}catch(Exception ignored){}receiverRegistered=false;}engine.close();restoreName();}
+    void close(){showing=false;if(uiOwned)BadBleState.clear(a,"ui");uiOwned=false;if(receiverRegistered){try{a.unregisterReceiver(hostReceiver);}catch(Exception ignored){}receiverRegistered=false;}engine.close();restoreName();}
     private void applyName(){try{BluetoothAdapter ad=engine.adapter();if(ad==null)return;if(previousName==null)previousName=ad.getName();ad.setName(badName);}catch(Exception e){status=a.tr("No se pudo cambiar el nombre: ","Could not change the name: ")+e.getClass().getSimpleName();}}
     private void restoreName(){try{BluetoothAdapter ad=engine.adapter();if(ad!=null&&previousName!=null)ad.setName(previousName);}catch(Exception ignored){}finally{previousName=null;}}
 
@@ -75,7 +76,7 @@ final class BadBleUi implements BadBle.Listener {
         EditText nameField=new EditText(a);nameField.setText(badName);nameField.setSingleLine(true);nameField.setTextColor(a.foreground);nameField.setHintTextColor(a.secondary);nameField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32)});
         a.content.addView(nameField,new LinearLayout.LayoutParams(-1,a.dp(52)));
         a.button(a.tr("Guardar nombre","Save name"),()->{String n=nameField.getText().toString().trim();if(n.isEmpty()||n.length()>32||n.indexOf('\n')>=0){a.notice(a.tr("Nombre inválido.","Invalid name."));return;}badName=n;a.getPreferences(0).edit().putString("badble_name",n).apply();applyName();status=a.tr("Nombre BadBLE actualizado: ","BadBLE name updated: ")+n;a.render();});
-        a.button(a.tr("Activar teclado HID","Enable HID keyboard"),()->{applyName();engine.start();a.render();});
+        a.button(a.tr("Activar teclado HID","Enable HID keyboard"),()->{BadBleSession.stop();applyName();engine.start();a.render();});
         if(!engine.isRegistered()){
             a.space(a.content,12);
             a.content.addView(a.text(a.tr("En el S23U/PC, olvida cualquier vínculo antiguo con LambdaOperator, busca "+badName+" y empareja. Luego vuelve aquí y elige el host.","On the S23U/PC, forget any old LambdaOperator bond, scan for "+badName+" and pair. Then come back and pick the host."),13,false,a.secondary));
@@ -92,8 +93,10 @@ final class BadBleUi implements BadBle.Listener {
         }else{
             for(BluetoothDevice d:bonded){
                 String name=d.getName();if(name==null||name.isEmpty())name=d.getAddress();
-                String label=(target!=null&&target.getAddress().equals(d.getAddress())?"✓ ":"")+name;
-                a.button(label,()->{target=d;a.render();});
+                boolean online=engine.isConnected(d)||BadBleSession.isConnected(d.getAddress())||d.getAddress().equalsIgnoreCase(BadBleState.address(a));
+                String label=(target!=null&&target.getAddress().equals(d.getAddress())?"✓ ":"")+name+" · "+(online?"conectado":"emparejado");
+                a.button(label,()->{target=d;if(online){a.render();}else{uiOwned=true;engine.connectHost(d);a.render();}});
+                if(online)a.button(a.tr("Desconectar · ","Disconnect · ")+name,()->{engine.disconnectHost(d);BadBleSession.stop();BadBleState.clear(a,"ui");uiOwned=false;target=null;a.render();});
             }
         }
         if(target!=null){
@@ -177,7 +180,7 @@ final class BadBleUi implements BadBle.Listener {
 
     private static String safeName(BluetoothDevice d){String n=d.getName();return n==null||n.isEmpty()?d.getAddress():n;}
 
-    @Override public void onBadBleStatus(String s){status=s;a.runOnUiThread(a::render);}
+    @Override public void onBadBleStatus(String s){status=s;if(engine.isConnected(target))BadBleState.set(a,"ui",target.getAddress());else if(uiOwned)BadBleState.clear(a,"ui");a.runOnUiThread(a::render);}
     @Override public void onBadBleLog(String line){
         log=line;running=true;
         if(logView!=null)a.runOnUiThread(()->logView.setText(log));
