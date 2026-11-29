@@ -33,14 +33,16 @@ final class BadBleUi implements BadBle.Listener {
     private final BadBle engine;
     private final BroadcastReceiver hostReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
-            if(BadBleSession.DISCONNECT_ACTION.equals(intent.getAction())){
-                engine.disconnectHost(target);BadBleSession.stop();BadBleState.clear(a,"ui");uiOwned=false;target=null;
-                if(showing)a.runOnUiThread(a::render);return;
-            }
             if(showing)a.runOnUiThread(()->{if(showing)a.render();});
         }
     };
-    private boolean receiverRegistered;
+    private final BroadcastReceiver disconnectReceiver=new BroadcastReceiver(){
+        @Override public void onReceive(Context context,Intent intent){
+            engine.disconnectHost(target);BadBleSession.stop();BadBleState.clear(a,"ui");uiOwned=false;target=null;
+            if(showing)a.runOnUiThread(a::render);
+        }
+    };
+    private boolean receiverRegistered,disconnectRegistered;
     private String status="Teclado HID inactivo.";
     private String log="";
     private String payloadText="STRING Hola desde LambdaOS\nENTER";
@@ -62,14 +64,14 @@ final class BadBleUi implements BadBle.Listener {
         filter.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
         filter.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
         filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
-        filter.addAction(BadBleSession.DISCONNECT_ACTION);
         try{a.registerReceiver(hostReceiver,filter,Context.RECEIVER_EXPORTED);receiverRegistered=true;}catch(Exception ignored){}
+        try{a.registerReceiver(disconnectReceiver,new IntentFilter(BadBleSession.DISCONNECT_ACTION),Context.RECEIVER_NOT_EXPORTED);disconnectRegistered=true;}catch(Exception ignored){}
     }
 
     void landing(){a.navigate("badble");}
     void resume(){if(a.isBadBle()){showing=true;render();}}
     boolean back(){if(running){engine.cancel();return true;}engine.close();restoreName();showing=false;return false;}
-    void close(){showing=false;if(uiOwned)BadBleState.clear(a,"ui");uiOwned=false;if(receiverRegistered){try{a.unregisterReceiver(hostReceiver);}catch(Exception ignored){}receiverRegistered=false;}engine.close();restoreName();}
+    void close(){showing=false;if(uiOwned)BadBleState.clear(a,"ui");uiOwned=false;if(receiverRegistered){try{a.unregisterReceiver(hostReceiver);}catch(Exception ignored){}receiverRegistered=false;}if(disconnectRegistered){try{a.unregisterReceiver(disconnectReceiver);}catch(Exception ignored){}disconnectRegistered=false;}engine.close();restoreName();}
     private void applyName(){try{BluetoothAdapter ad=engine.adapter();if(ad==null)return;if(previousName==null)previousName=ad.getName();ad.setName(badName);}catch(Exception e){status=a.tr("No se pudo cambiar el nombre: ","Could not change the name: ")+e.getClass().getSimpleName();}}
     private void restoreName(){try{BluetoothAdapter ad=engine.adapter();if(ad!=null&&previousName!=null)ad.setName(previousName);}catch(Exception ignored){}finally{previousName=null;}}
 

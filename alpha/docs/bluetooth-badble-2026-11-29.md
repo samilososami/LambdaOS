@@ -30,8 +30,8 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
 
 ## Estado y prueba
 
-- `0.2.0-operator.80` (versionCode 100), APK sha256
-  `eb3d6d570d7ad025d3cb9995df146b61c04e1e77fd553195f40a0424da61e103`.
+- `0.2.0-operator.81` (versionCode 101), APK sha256
+  `46e77f8aaa3f5c186e7c6d4e0d82aabea076a3e430c7ba28101b6878ac49fdd1`.
 - Verificado: la ficha abre, registra el perfil HID (`Teclado HID activo`), el PC descubre el S10
   como `LambdaOperator` y aparece el botón de visibilidad.
 - **Pendiente**: validar una inyección de teclas real en el host (el puente Core se probó con `WAIT`,
@@ -63,3 +63,9 @@ y un kernel/entorno NetHunter. LambdaOS no necesita esa pila: usa la API públic
 - Probado: conexión S10 → S23U desde la UI y desde `lambda-cli connect s23u`, estado `[connected]`
   en `lambda-cli status`, y desconexión cruzada: CLI desconecta la UI por broadcast y la UI pide a
   CoreService que cierre la sesión.
+
+## Security fix
+
+- The custom `BADBLE_DISCONNECT_UI` action uses a separate **non-exported** receiver; the exported
+  receiver remains only for system Bluetooth broadcasts. An external app can no longer inject the
+  disconnect action.
