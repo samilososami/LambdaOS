@@ -11,14 +11,20 @@ import android.util.Log;
 import java.io.ByteArrayOutputStream;
 import java.util.Locale;
 
-/** Clean-room implementation of the documented Tiqiaa TView bulk framing
- *  (VID 10c4/045e, PID 8468). IR timing units are microseconds.
- *  This is a transmit-only transport; learning is not enabled here. */
+/** Tiqiaa TView bulk protocol (VID 10c4/045e, PID 8468).
+ *
+ * The transmitter uses ST...EN command frames. Before sending timings it needs
+ * an IDLE ('L') and SEND ('S') command, then a DATA ('D') command containing
+ * 16us ticks, followed by IDLE again. Each report uses a 5-byte header and
+ * 56-byte fragments. This is transmit-only; learning is separate. */
 final class UsbIrTransport {
     static final String ACTION_PERMISSION = "org.lambdaproject.lambda.IR_USB_PERMISSION";
     private static final int PID = 0x8468;
     private static final int VID_1 = 0x10c4;
     private static final int VID_2 = 0x045e;
+    private static final int CHUNK = 0x38;
+    private static int commandId = 0;
+    private static int packetIndex = 0;
 
     private UsbIrTransport() {}
 
@@ -27,7 +33,7 @@ final class UsbIrTransport {
         return device.getVendorId() == VID_1 || device.getVendorId() == VID_2;
     }
 
-    static String transmit(UsbManager manager, UsbDevice device, int frequency, int[] pattern) {
+    static synchronized String transmit(UsbManager manager, UsbDevice device, int frequency, int[] pattern) {
         if (manager == null || device == null) return "Adaptador IR no disponible.";
         if (!manager.hasPermission(device)) return "Permiso USB pendiente para el adaptador IR.";
         if (pattern == null || pattern.length < 4 || pattern.length % 2 != 0) return "Patrón IR inválido.";
@@ -40,17 +46,24 @@ final class UsbIrTransport {
             claimed = endpoints.interface_;
             if (!connection.claimInterface(claimed, true)) return "No se pudo reclamar la interfaz USB IR.";
             drain(connection, endpoints.in);
-            Sequencer seq = new Sequencer();
-            if (!write(connection, endpoints.out, handshake(seq)) )
-                return "El adaptador IR no aceptó el handshake.";
-            int[] normalized = normalize(pattern);
-            for (byte[] frame : frames(normalized, seq)) {
-                if (!write(connection, endpoints.out, frame)) return "Falló la escritura de un bloque IR.";
+            if (!command(connection, endpoints, 'L', null)) return "El adaptador IR no aceptó IDLE.";
+            if (!command(connection, endpoints, 'S', null)) return "El adaptador IR no aceptó SEND.";
+            try { Thread.sleep(80); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            byte[] data = new byte[1 + encodedLength(pattern)];
+            data[0] = 0;
+            int at = 1;
+            for (int i = 0; i < pattern.length; i++) {
+                int ticks = Math.max(1, Math.abs(pattern[i]) / 16);
+                boolean mark = (i & 1) == 0;
+                while (ticks > 0) {
+                    int part = Math.min(0x7f, ticks);
+                    ticks -= part;
+                    data[at++] = (byte)(part | (mark ? 0x80 : 0));
+                }
             }
-            long totalUs = 0;
-            for (int value : normalized) totalUs += Math.max(0, value);
-            try { Thread.sleep(Math.max(3, totalUs / 1000 + 2)); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
-            drain(connection, endpoints.in);
+            if (!command(connection, endpoints, 'D', data)) return "El adaptador IR no aceptó los timings.";
+            try { Thread.sleep(80); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            command(connection, endpoints, 'L', null);
             return null;
         } catch (Exception error) {
             return "USB IR: " + (error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
@@ -58,6 +71,15 @@ final class UsbIrTransport {
             if (claimed != null) try { connection.releaseInterface(claimed); } catch (Exception ignored) {}
             try { connection.close(); } catch (Exception ignored) {}
         }
+    }
+
+    private static int encodedLength(int[] pattern) {
+        int length = 0;
+        for (int i = 0; i < pattern.length; i++) {
+            int ticks = Math.max(1, Math.abs(pattern[i]) / 16);
+            length += (ticks + 0x7e) / 0x7f;
+        }
+        return length;
     }
 
     private static final class Endpoints {
@@ -83,6 +105,38 @@ final class UsbIrTransport {
         return null;
     }
 
+    private static boolean command(UsbDeviceConnection connection, Endpoints endpoints, char type, byte[] payload) {
+        int id = ++commandId;
+        int packet = ++packetIndex;
+        commandId = id;
+        packetIndex = packet;
+        ByteArrayOutputStream inner = new ByteArrayOutputStream();
+        inner.write(id);
+        inner.write(type);
+        if (payload != null) inner.write(payload, 0, payload.length);
+        ByteArrayOutputStream frame = new ByteArrayOutputStream();
+        frame.write('S'); frame.write('T');
+        byte[] innerBytes = inner.toByteArray();
+        frame.write(innerBytes, 0, innerBytes.length);
+        frame.write('E'); frame.write('N');
+        byte[] all = frame.toByteArray();
+        int fragments = (all.length + CHUNK - 1) / CHUNK;
+        for (int i = 0; i < fragments; i++) {
+            int offset = i * CHUNK;
+            int take = Math.min(CHUNK, all.length - offset);
+            byte[] out = new byte[5 + take];
+            out[0] = 0x02;
+            out[1] = (byte)(take + 3);
+            out[2] = (byte)packet;
+            out[3] = (byte)fragments;
+            out[4] = (byte)(i + 1);
+            System.arraycopy(all, offset, out, 5, take);
+            if (!write(connection, endpoints.out, out)) return false;
+        }
+        drain(connection, endpoints.in);
+        return true;
+    }
+
     private static boolean write(UsbDeviceConnection connection, UsbEndpoint endpoint, byte[] data) {
         int written = connection.bulkTransfer(endpoint, data, data.length, 800);
         Log.i("LambdaIR", "bulk out " + written + "/" + data.length);
@@ -92,63 +146,8 @@ final class UsbIrTransport {
     private static void drain(UsbDeviceConnection connection, UsbEndpoint endpoint) {
         byte[] buffer = new byte[Math.max(64, endpoint.getMaxPacketSize())];
         for (int i = 0; i < 8; i++) {
-            int read = connection.bulkTransfer(endpoint, buffer, buffer.length, 10);
+            int read = connection.bulkTransfer(endpoint, buffer, buffer.length, 30);
             if (read <= 0) break;
         }
-    }
-
-    private static byte[] handshake(Sequencer seq) {
-        int e = seq.nextE();
-        int f = seq.nextF();
-        return new byte[] { 0x02, 0x09, (byte)e, 0x01, 0x01, 'S', 'T', (byte)f, 'S', 'E', 'N' };
-    }
-
-    private static int[] normalize(int[] pattern) {
-        int[] out = pattern.clone();
-        int last = out[out.length - 1];
-        out[out.length - 1] = last > 3000 ? last - 3000 : 10;
-        return out;
-    }
-
-    private static java.util.List<byte[]> frames(int[] pattern, Sequencer seq) {
-        ByteArrayOutputStream body = new ByteArrayOutputStream();
-        body.write('S'); body.write('T'); body.write(seq.nextF()); body.write('D'); body.write(0);
-        for (int i = 0; i < pattern.length; i++) {
-            int units = Math.max(1, Math.abs(pattern[i]) / 16);
-            boolean on = (i & 1) == 0;
-            while (units > 0) {
-                int chunk = Math.min(units, 0x7f);
-                units -= chunk;
-                body.write(chunk | (on ? 0x80 : 0));
-            }
-        }
-        body.write('E'); body.write('N');
-        byte[] payload = body.toByteArray();
-        int total = Math.max(1, (payload.length + 0x38 - 1) / 0x38);
-        int e = seq.nextE();
-        java.util.List<byte[]> frames = new java.util.ArrayList<>();
-        int offset = 0;
-        int index = 1;
-        while (offset < payload.length) {
-            int take = Math.min(0x38, payload.length - offset);
-            byte[] frame = new byte[5 + take];
-            frame[0] = 0x02;
-            frame[1] = (byte)(take + 3);
-            frame[2] = (byte)e;
-            frame[3] = (byte)total;
-            frame[4] = (byte)index;
-            System.arraycopy(payload, offset, frame, 5, take);
-            frames.add(frame);
-            offset += take;
-            index++;
-        }
-        return frames;
-    }
-
-    private static final class Sequencer {
-        private int e = 1;
-        private int f = 0;
-        int nextE() { e = e < 0x0f ? e + 1 : 1; return e; }
-        int nextF() { f = f < 0x7f ? f + 1 : 1; return f; }
     }
 }
