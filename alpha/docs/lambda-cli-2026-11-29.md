@@ -55,10 +55,12 @@ diálogo** con la app actual. Para automatizarlo habría que instalar Lambda com
 
 - `lambda-cli editor [host...]` o `bluetooth.badble --payload` sin valor abre el editor a pantalla
   completa. El buffer compartido se guarda en `~/.config/lambda-cli/editor.txt`.
-- `^R` ejecuta contra el host seleccionado/indicado; la consola ocupa el panel derecho (~30 %).
+- `^R` ejecuta contra el host seleccionado/indicado; la consola ocupa el panel derecho (~30 %) y
+  se redibuja con cada estado del job, no solo al terminar.
 - `^S` guarda con diálogo de nombre en `/sdcard/DuckyScript`; `^I`/Tab abre el navegador de archivos,
   con filtro y rutas que empiezan por `/`; `^K` borra la línea; `^Z`/`^Y` undo/redo; `^X` sale.
 - `Ctrl-E` en el navegador abre un archivo para editarlo; `Enter` lo importa como buffer nuevo.
 - El editor es una primera versión curses: portapapeles del terminal (`Ctrl+Shift+C/V`) y
-  `Ctrl+Enter` no se pueden distinguir de forma fiable; se usa `Ctrl-E` para editar. `Ctrl+C`
+  `Ctrl+Enter` no se pueden distinguir de forma fiable; se usa `Ctrl-E` para editar. El modo raw
+  permite que `^S`/`^K` lleguen a curses sin que el terminal los intercepte. `Ctrl+C`
   cancela el diálogo de guardado. Los guardados quedan restringidos a `/sdcard/DuckyScript`.

@@ -14,6 +14,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 from pathlib import Path
 try:
@@ -31,16 +32,19 @@ FILE_CACHE: list[str] = []
 
 BANNER = r"""
         /\
-       /  \________        LambdaOS · lambda-cli
-      / /\        \       ─────────────────────
-     / /  \        \      ADB bridge to Lambda Core
-    / /    \        \
-   /_/      \________\
+       /  \__________       LambdaOS
+      / /\          \      ─────────
+     / /  \          \     lambda-cli
+    /_/    \__________\    ADB bridge to Lambda Core
 """
 
 
+EDITOR_ACTIVE = False
+
+
 def die(message: str, code: int = 1):
-    print(f"error: {message}", file=sys.stderr)
+    if not EDITOR_ACTIVE:
+        print(f"error: {message}", file=sys.stderr)
     raise SystemExit(code)
 
 
@@ -106,6 +110,18 @@ def adb(serial: str | None, *args: str, timeout: int = 30) -> str:
 
 def shell(serial: str | None, command: str, timeout: int = 30) -> str:
     return adb(serial, "shell", command, timeout=timeout)
+
+
+def _adb_quiet(serial: str | None, *args: str, timeout: int = 30):
+    command = ["adb"]
+    if serial:
+        command += ["-s", serial]
+    command += list(args)
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+        return result.stdout, result.stderr, result.returncode
+    except Exception as error:
+        return "", str(error), 1
 
 
 def rpc(serial: str | None, method: str, arguments: dict | None = None) -> dict:
@@ -588,34 +604,35 @@ def _safe_add(stdscr, y, x, text, width=None, attr=0):
 def _draw_editor(stdscr, lines, row, col, scroll, console, filename, status):
     h, w = stdscr.getmaxyx()
     stdscr.erase()
+    curses.curs_set(1)
     editor_w = max(24, int(w * 0.68))
     console_w = max(12, w - editor_w - 1)
+    rows = max(1, h - 3)
     title = " LambdaOS · editor"
     if filename:
         title += " · " + filename
     _safe_add(stdscr, 0, 0, title, editor_w, curses.A_BOLD)
-    rows = max(1, h - 3)
     for i in range(rows):
         index = scroll + i
         if index >= len(lines):
             break
-        _safe_add(stdscr, 1 + i, 0, lines[index].replace("\t", "  ")[:editor_w], editor_w)
-    for y in range(1, h - 1):
+        _safe_add(stdscr, 1 + i, 0, lines[index].replace("\t", "  "), editor_w)
+    for y in range(0, h - 1):
         try:
             stdscr.addch(y, editor_w, curses.ACS_VLINE)
         except Exception:
             pass
-    _safe_add(stdscr, 0, editor_w + 1, "consola", console_w, curses.A_BOLD)
-    visible = console[-rows:]
-    for i, line in enumerate(visible):
-        _safe_add(stdscr, 1 + i, editor_w + 1, line, console_w)
-    hint = " ^R ejecutar  ^S guardar  ^I importar  ^K borrar línea  ^Z/^Y undo/redo  ^X salir"
-    if status:
-        hint += "  |  " + status
-    _safe_add(stdscr, h - 1, 0, hint, w - 1, curses.A_REVERSE)
+    _safe_add(stdscr, 0, editor_w + 2, " consola", console_w, curses.A_BOLD)
+    wrapped = []
+    for line in console[-80:]:
+        wrapped.extend(textwrap.wrap(str(line), max(8, console_w - 1), replace_whitespace=False) or [""])
+    for i, line in enumerate(wrapped[-rows:]):
+        _safe_add(stdscr, 1 + i, editor_w + 1, line, console_w - 1)
+    hints = " ^R ejecutar   ^S guardar   ^I importar   ^K línea   ^Z/^Y undo/redo   ^X salir"
+    _safe_add(stdscr, h - 2, 0, hints, w - 1, curses.A_DIM)
+    _safe_add(stdscr, h - 1, 0, " " + (status or "listo") + " ", w - 2, curses.A_REVERSE)
     stdscr.move(max(1, min(h - 2, 1 + row - scroll)), min(editor_w - 1, col))
     stdscr.refresh()
-
 
 def _editor_prompt(stdscr, prompt, default=""):
     h, w = stdscr.getmaxyx()
@@ -634,7 +651,11 @@ def _editor_prompt(stdscr, prompt, default=""):
             return text
         if key in ("\x1b", "\x03"):
             return None
-        if key in ("\x7f", "\b", curses.KEY_BACKSPACE):
+        if key == "\x15":
+            text = ""
+        elif key == "\x17":
+            text = text.rstrip()[:-1].rstrip()
+        elif key in ("\x7f", "\b", curses.KEY_BACKSPACE):
             text = text[:-1]
         elif isinstance(key, str) and len(key) == 1 and key.isprintable():
             text += key
@@ -642,14 +663,12 @@ def _editor_prompt(stdscr, prompt, default=""):
 
 def _remote_list(serial, query):
     if not query.startswith("/"):
-        names = list_ducky_files(serial)
+        output, _, _ = _adb_quiet(serial, "shell", f"ls -1 {shlex.quote(DEFAULT_DIR)} 2>/dev/null")
+        names = [line.strip() for line in output.splitlines() if line.strip().lower().endswith(".txt")]
         return [name for name in names if query.lower() in name.lower()]
     directory = query if query.endswith("/") else query.rsplit("/", 1)[0] or "/"
     base = "" if query.endswith("/") else query.rsplit("/", 1)[1]
-    try:
-        output = shell(serial, f"ls -1 {shlex.quote(directory)} 2>/dev/null")
-    except SystemExit:
-        return []
+    output, _, _ = _adb_quiet(serial, "shell", f"ls -1 {shlex.quote(directory)} 2>/dev/null")
     paths = []
     for line in output.splitlines():
         name = line.strip()
@@ -659,7 +678,6 @@ def _remote_list(serial, query):
         if name.lower().startswith(base.lower()):
             paths.append(path)
     return paths
-
 
 def _browse_files(stdscr, serial):
     query = ""
@@ -700,28 +718,31 @@ def _browse_files(stdscr, serial):
 
 
 def _editor_read(serial, path):
-    try:
-        output = shell(serial, f"cat {shlex.quote(path)}")
-    except SystemExit as error:
-        return None, str(error)
-    if not output.strip():
-        return None, "archivo vacío o ilegible"
+    remote = path if path.startswith("/") else f"{DEFAULT_DIR}/{path}"
+    output, error, code = _adb_quiet(serial, "shell", f"cat {shlex.quote(remote)}", timeout=20)
+    if code != 0 or not output.strip():
+        return None, (error.strip() or "archivo vacío o ilegible")[:160]
     return output.replace("\r", "").rstrip("\n").split("\n"), ""
 
-
-def _editor_run(serial, lines, console, host_names):
+def _editor_run(serial, lines, console, host_names, draw=None):
     payload = "\n".join(lines)
+    def log(text):
+        console.append(text)
+        if draw:
+            try: draw()
+            except Exception: pass
     if not payload.strip():
-        console.append("Payload vacío.")
+        log("Payload vacío.")
         return
     try:
+        log("Preparando envío…")
         devices = badble_hosts(serial)
         targets = resolve_hosts(devices, host_names) if host_names else [d for d in devices if d.get("address") in state().get("selected", [])]
         if not targets:
-            console.append("No hay host seleccionado; usa select <host> fuera del editor.")
+            log("No hay host seleccionado; usa select <host> fuera del editor.")
             return
-        for host in targets:
-            console.append("Ejecutando en " + (host.get("name") or host.get("address")) + "…")
+        for host in unique_hosts(targets):
+            log("Ejecutando en " + (host.get("name") or host.get("address")) + "…")
             response = rpc(serial, "submit", {
                 "tool": "bluetooth.badble",
                 "args": {"address": host["address"], "payload": payload, "delay_ms": 5,
@@ -729,23 +750,24 @@ def _editor_run(serial, lines, console, host_names):
                 "request_id": f"lambda-editor-{int(time.time() * 1000)}",
             })
             if not response.get("ok"):
-                console.append("Error: " + str(response.get("detail") or response.get("error")))
+                log("Error: " + str(response.get("detail") or response.get("error")))
                 continue
             job_id = response["job"]["id"]
             for _ in range(600):
                 result = rpc(serial, "get", {"id": job_id})
                 job = result.get("job", {})
                 progress = job.get("progress") or {}
-                status = progress.get("status") or progress.get("profile")
-                if status and (not console or console[-1] != status):
-                    console.append(status)
+                state_name = progress.get("status") or progress.get("profile")
+                if state_name and (not console or console[-1] != state_name):
+                    log(state_name)
                 if job.get("state") not in ("queued", "running"):
-                    console.append("Resultado: " + str(job.get("state")) + (" " + job.get("error", "") if job.get("error") else ""))
+                    log("Resultado: " + str(job.get("state")) + (" " + job.get("error", "") if job.get("error") else ""))
                     break
                 time.sleep(0.25)
     except SystemExit as error:
-        console.append("Error: " + str(error))
-
+        log("Error: " + str(error))
+    except Exception as error:
+        log("Error: " + str(error))
 
 def _editor_save(stdscr, serial, lines, current):
     name = _editor_prompt(stdscr, "Guardar como: ", current or DEFAULT_SCRIPT)
@@ -760,27 +782,35 @@ def _editor_save(stdscr, serial, lines, current):
         return current, "guarda dentro de " + DEFAULT_DIR
     path = name if name.startswith("/") else f"{DEFAULT_DIR}/{name}"
     try:
-        ensure_defaults(serial)
+        _, error, code = _adb_quiet(serial, "shell", f"mkdir -p {shlex.quote(DEFAULT_DIR)}")
+        if code != 0:
+            return current, "error al preparar carpeta: " + error.strip()[:100]
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as handle:
             handle.write("\n".join(lines) + "\n")
             local = handle.name
-        adb(serial, "push", local, path)
+        _, error, code = _adb_quiet(serial, "push", local, path, timeout=30)
         os.unlink(local)
-        return name, "guardado " + path
+        if code != 0:
+            return current, "error al guardar: " + error.strip()[:120]
+        return name, "✓ guardado en " + path
     except Exception as error:
         return current, "error al guardar: " + str(error)
 
-
 def _editor_loop(stdscr, serial, host_names, lines, filename):
+    curses.raw()
+    curses.noecho()
     curses.curs_set(1)
     stdscr.keypad(True)
     row = 0
     col = 0
     scroll = 0
     console = []
-    status = ""
+    status = "listo"
     undo = []
     redo = []
+
+    def redraw():
+        _draw_editor(stdscr, lines, row, col, scroll, console, filename, status)
 
     def remember():
         undo.append(list(lines))
@@ -806,14 +836,20 @@ def _editor_loop(stdscr, serial, host_names, lines, filename):
             _editor_store(lines, filename)
             return lines, filename
         if key == "\x12":
-            _editor_run(serial, lines, console, host_names)
-            status = "consola actualizada"
+            status = "▶ ejecutando…"
+            redraw()
+            _editor_run(serial, lines, console, host_names, redraw)
+            status = "✓ listo"
             continue
         if key == "\x13":
+            status = "guardando…"
+            redraw()
             filename, status = _editor_save(stdscr, serial, lines, filename)
             _editor_store(lines, filename)
             continue
         if key in ("\t", "\x09"):
+            status = "importando…"
+            redraw()
             picked = _browse_files(stdscr, serial)
             if picked:
                 path, edit = picked
@@ -825,10 +861,11 @@ def _editor_loop(stdscr, serial, host_names, lines, filename):
                     status = ("editando " if edit else "importado ") + path
                     _editor_store(lines, filename)
                 else:
-                    status = error
+                    status = "✗ " + error
             continue
         if key == "\x0b":
             remember()
+            status = "✓ línea borrada"
             if len(lines) == 1:
                 lines[0] = ""
             else:
@@ -838,6 +875,7 @@ def _editor_loop(stdscr, serial, host_names, lines, filename):
                 col = 0
             continue
         if key == "\x1a":
+            status = "↶ undo"
             if undo:
                 redo.append(list(lines))
                 lines = undo.pop()
@@ -845,6 +883,7 @@ def _editor_loop(stdscr, serial, host_names, lines, filename):
                 col = 0
             continue
         if key == "\x19":
+            status = "↷ redo"
             if redo:
                 undo.append(list(lines))
                 lines = redo.pop()
@@ -924,11 +963,15 @@ def run_editor(serial, host_names):
     if curses is None or not sys.stdin.isatty() or not sys.stdout.isatty():
         print("El editor necesita una terminal interactiva.")
         return
+    global EDITOR_ACTIVE
     lines, filename = _editor_load()
+    EDITOR_ACTIVE = True
     try:
         curses.wrapper(_editor_loop, serial, host_names, lines, filename)
     except Exception as error:
         print("editor: " + str(error))
+    finally:
+        EDITOR_ACTIVE = False
 
 
 
