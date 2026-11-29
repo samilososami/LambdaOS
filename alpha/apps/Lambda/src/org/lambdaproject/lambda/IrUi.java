@@ -138,7 +138,7 @@ final class IrUi {
         }
         a.space(a.content, 10);
         a.content.addView(a.text(a.tr(
-                "El S10 no anuncia un emisor IR interno. La base de códigos es un subconjunto de Flipper IRDB (MIT); los botones son datos de referencia y deben probarse en el dispositivo.",
+                "El S10 no anuncia un emisor IR interno. La base de códigos es IRDB (MIT) y el pack AC de Flipper-IRDB (CC0); los botones son datos de referencia y deben probarse en el dispositivo.",
                 "The S10 does not report an internal IR emitter. The code set is a subset of Flipper IRDB (MIT); buttons are reference data and must be tested on the device."),
                 12, false, a.secondary));
     }

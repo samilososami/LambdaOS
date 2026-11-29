@@ -9,8 +9,8 @@
     },
     {
       "path": "alpha/apps/Lambda/AndroidManifest.xml",
-      "bytes": 5356,
-      "sha256": "de2ae6d03dbaac1d168b2f0d71750b005b7ff50a6ff28f13299fda7873d63ec6"
+      "bytes": 5357,
+      "sha256": "04ef512b4263b3ed2095439c6ee128a487148468ce9ffec9596eaf2bd6561b61"
     },
     {
       "path": "alpha/apps/Lambda/HANDSHAKE-DESIGN.md",
@@ -179,8 +179,8 @@
     },
     {
       "path": "alpha/apps/Lambda/res/raw/ir_codes.json",
-      "bytes": 15476247,
-      "sha256": "df81b5a347c1ac79bfde2334d4d04532007c0c25fe47ffbc8158d72d6281b690"
+      "bytes": 15564603,
+      "sha256": "9983b0e80e22f440aeb1d8f6068f9ad8731f0ac966e3a361d696c94a479f0711"
     },
     {
       "path": "alpha/apps/Lambda/res/values/styles.xml",
@@ -279,8 +279,8 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreEngine.java",
-      "bytes": 73587,
-      "sha256": "ef827c7a40ac5caab40e85058c81d1aaf3e78f1aab23f36de13fdd4dc03adf48"
+      "bytes": 73588,
+      "sha256": "989454a82064ef3e260a097a37fb97ec13c53d74d2100af038030a561f101ff2"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/CoreProvider.java",
@@ -354,8 +354,8 @@
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/IrUi.java",
-      "bytes": 19081,
-      "sha256": "78aadebe41a47d33536a43fbadb7827e53282a5ee0636a4c663260246f7558bb"
+      "bytes": 19090,
+      "sha256": "183953f1e3d7e2c5af01639ce960a50f9f242cf5ab2cb012c5e4f406df20d74f"
     },
     {
       "path": "alpha/apps/Lambda/src/org/lambdaproject/lambda/LambdaDeviceAdmin.java",
@@ -1719,13 +1719,13 @@
     },
     {
       "path": "alpha/docs/infrared-2026-11-29.md",
-      "bytes": 2565,
-      "sha256": "fdcf036e39fcc42e20038299a30c4e6af82a417595dffad379cc382454cb17dd"
+      "bytes": 2732,
+      "sha256": "5b2b171cc07c0c061c39c5f8aed8f73c22e80b1c20694a695095bd561cd7a642"
     },
     {
       "path": "alpha/docs/ir-irdb-license.txt",
-      "bytes": 1152,
-      "sha256": "f07616ad5394d5953e23d6bf522de54e31b2a9848f76a99552ad249a3fe25d1f"
+      "bytes": 1515,
+      "sha256": "d134fda4da158e3fe3b0723cdfbdcd22f51e288841b42a1f30b661500b90cd06"
     },
     {
       "path": "alpha/docs/lambda-cli-2026-11-29.md",
