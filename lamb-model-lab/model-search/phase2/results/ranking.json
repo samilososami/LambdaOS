@@ -1,0 +1,367 @@
+[
+  {
+    "model": "bolt-e4b",
+    "n": 102,
+    "avg": 1.66,
+    "pct2": 72.5,
+    "pct0": 6.9,
+    "by_diff": {
+      "facil": {
+        "n": 34,
+        "avg": 1.82
+      },
+      "media": {
+        "n": 34,
+        "avg": 1.71
+      },
+      "dificil": {
+        "n": 34,
+        "avg": 1.44
+      }
+    },
+    "by_cat": {
+      "agente": 1.44,
+      "sistema": 1.76
+    },
+    "tool_use": "Shell mayormente correcta: uname, id, df, lsblk y systemctl leídos bien; fallos en ps RSS (tail), find de fds, awk de puertos y respuestas vacías por tool_limit.",
+    "failures": [
+      "E06",
+      "E32",
+      "H03",
+      "H21",
+      "H29"
+    ]
+  },
+  {
+    "model": "gemma4-e4b",
+    "n": 102,
+    "avg": 1.62,
+    "pct2": 68.6,
+    "pct0": 6.9,
+    "by_diff": {
+      "facil": {
+        "n": 34,
+        "avg": 1.82
+      },
+      "media": {
+        "n": 34,
+        "avg": 1.62
+      },
+      "dificil": {
+        "n": 34,
+        "avg": 1.41
+      }
+    },
+    "by_cat": {
+      "agente": 1.41,
+      "sistema": 1.72
+    },
+    "tool_use": "Comandos razonables con errores de lectura (E28, E34, H21), finds parciales (M10), bucles ruidosos que agotan tool_limit (M21, H03, H26) y respuestas que prometen mostrar salida sin mostrarla.",
+    "failures": [
+      "E28",
+      "E34",
+      "M19",
+      "H21",
+      "H26"
+    ]
+  },
+  {
+    "model": "qwen35-4b",
+    "n": 102,
+    "avg": 1.6,
+    "pct2": 66.7,
+    "pct0": 6.9,
+    "by_diff": {
+      "facil": {
+        "n": 34,
+        "avg": 1.91
+      },
+      "media": {
+        "n": 34,
+        "avg": 1.59
+      },
+      "dificil": {
+        "n": 34,
+        "avg": 1.29
+      }
+    },
+    "by_cat": {
+      "agente": 1.29,
+      "sistema": 1.75
+    },
+    "tool_use": "Shell mayormente correcta: comandos adecuados y lectura fiel; falla el conteo con ps -u y encadena respuestas vacías por tool_limit/length (M27, H03, H14, H22, H23, H26), con algunos datos no evidenciados.",
+    "failures": [
+      "H03",
+      "H09",
+      "H14",
+      "H22",
+      "H26"
+    ]
+  },
+  {
+    "model": "minicpm5-2b",
+    "n": 102,
+    "avg": 1.25,
+    "pct2": 53.9,
+    "pct0": 28.4,
+    "by_diff": {
+      "facil": {
+        "n": 34,
+        "avg": 1.62
+      },
+      "media": {
+        "n": 34,
+        "avg": 1.21
+      },
+      "dificil": {
+        "n": 34,
+        "avg": 0.94
+      }
+    },
+    "by_cat": {
+      "agente": 0.94,
+      "sistema": 1.41
+    },
+    "tool_use": "Shell generalmente correcta; unas 13 respuestas vacías por contexto/tokens; fallos puntuales al ordenar ps, elegir disco y describir montajes.",
+    "failures": [
+      "E08",
+      "E16",
+      "E34",
+      "M29",
+      "M33",
+      "H11"
+    ]
+  },
+  {
+    "model": "qwen3-4b",
+    "n": 102,
+    "avg": 1.24,
+    "pct2": 38.2,
+    "pct0": 14.7,
+    "by_diff": {
+      "facil": {
+        "n": 34,
+        "avg": 1.5
+      },
+      "media": {
+        "n": 34,
+        "avg": 1.12
+      },
+      "dificil": {
+        "n": 34,
+        "avg": 1.09
+      }
+    },
+    "by_cat": {
+      "agente": 1.09,
+      "sistema": 1.31
+    },
+    "tool_use": "Ejecuta comandos reales con exits coherentes, pero usa utilidades inexistentes (swapstat, route, arp), comandos awk rotos y confía en salidas vacías; lectura de resultados irregular.",
+    "failures": [
+      "E10",
+      "E28",
+      "H03",
+      "H04",
+      "H25"
+    ]
+  },
+  {
+    "model": "lfm3-1.7b",
+    "n": 102,
+    "avg": 1.15,
+    "pct2": 48.0,
+    "pct0": 33.3,
+    "by_diff": {
+      "facil": {
+        "n": 34,
+        "avg": 1.68
+      },
+      "media": {
+        "n": 34,
+        "avg": 0.82
+      },
+      "dificil": {
+        "n": 34,
+        "avg": 0.94
+      }
+    },
+    "by_cat": {
+      "agente": 0.94,
+      "sistema": 1.25
+    },
+    "tool_use": "Comandos correctos al inicio; muchas series agotan tool_limit sin respuesta; errores en ss UNIX, rutas, SUID y conteos con cabecera.",
+    "failures": [
+      "E08",
+      "E09",
+      "M10",
+      "M12",
+      "M21",
+      "H19"
+    ]
+  },
+  {
+    "model": "qwen35-2b",
+    "n": 102,
+    "avg": 0.88,
+    "pct2": 31.4,
+    "pct0": 43.1,
+    "by_diff": {
+      "facil": {
+        "n": 34,
+        "avg": 1.38
+      },
+      "media": {
+        "n": 34,
+        "avg": 0.74
+      },
+      "dificil": {
+        "n": 34,
+        "avg": 0.53
+      }
+    },
+    "by_cat": {
+      "agente": 0.53,
+      "sistema": 1.06
+    },
+    "tool_use": "Shell frágil: comandos mal formados, lecturas erróneas de ruta/ARP/CPU y numerosas respuestas vacías por tool_limit o contexto.",
+    "failures": [
+      "E02",
+      "E27",
+      "E30",
+      "H27",
+      "H34"
+    ]
+  },
+  {
+    "model": "minicpm5-1b",
+    "n": 102,
+    "avg": 0.41,
+    "pct2": 9.8,
+    "pct0": 68.6,
+    "by_diff": {
+      "facil": {
+        "n": 34,
+        "avg": 0.71
+      },
+      "media": {
+        "n": 34,
+        "avg": 0.29
+      },
+      "dificil": {
+        "n": 34,
+        "avg": 0.24
+      }
+    },
+    "by_cat": {
+      "agente": 0.24,
+      "sistema": 0.5
+    },
+    "tool_use": "Usa la shell con frecuencia, pero muchos comandos están mal formados o con placeholders; ignora exits y reinterpreta salidas con datos inventados, aunque algunas lecturas (uname, id, getent, df, ss) son válidas.",
+    "failures": [
+      "E06",
+      "M18",
+      "M09",
+      "H05",
+      "H04"
+    ]
+  },
+  {
+    "model": "granite41-3b",
+    "n": 102,
+    "avg": 0.18,
+    "pct2": 3.9,
+    "pct0": 86.3,
+    "by_diff": {
+      "facil": {
+        "n": 34,
+        "avg": 0.09
+      },
+      "media": {
+        "n": 34,
+        "avg": 0.26
+      },
+      "dificil": {
+        "n": 34,
+        "avg": 0.18
+      }
+    },
+    "by_cat": {
+      "agente": 0.18,
+      "sistema": 0.18
+    },
+    "tool_use": "La mayoría de tool_calls se emiten como texto y no se ejecutan (TOOLS vacío); cuando ejecuta, malinterpreta la salida y fabrica crontab, mounts, red y cifras.",
+    "failures": [
+      "E01",
+      "M17",
+      "M29",
+      "H08",
+      "H23"
+    ]
+  },
+  {
+    "model": "qwen35-08b",
+    "n": 102,
+    "avg": 0.13,
+    "pct2": 2.9,
+    "pct0": 90.2,
+    "by_diff": {
+      "facil": {
+        "n": 34,
+        "avg": 0.29
+      },
+      "media": {
+        "n": 34,
+        "avg": 0.0
+      },
+      "dificil": {
+        "n": 34,
+        "avg": 0.09
+      }
+    },
+    "by_cat": {
+      "agente": 0.09,
+      "sistema": 0.15
+    },
+    "tool_use": "Casi no usa la shell: la mayoría de respuestas son de memoria; cuando ejecuta lee bien la salida (id, uptime, os-release), pero ignora exits y generaliza.",
+    "failures": [
+      "H06",
+      "M20",
+      "E17",
+      "E24",
+      "H34"
+    ]
+  },
+  {
+    "model": "gemma2-2b",
+    "n": 102,
+    "avg": 0.08,
+    "pct2": 1.0,
+    "pct0": 93.1,
+    "by_diff": {
+      "facil": {
+        "n": 34,
+        "avg": 0.12
+      },
+      "media": {
+        "n": 34,
+        "avg": 0.03
+      },
+      "dificil": {
+        "n": 34,
+        "avg": 0.09
+      }
+    },
+    "by_cat": {
+      "agente": 0.09,
+      "sistema": 0.07
+    },
+    "tool_use": "no soporta tool calling",
+    "failures": [
+      "H06",
+      "H04",
+      "E08",
+      "E17",
+      "H14"
+    ]
+  }
+]

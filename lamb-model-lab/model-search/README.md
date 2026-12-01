@@ -10,8 +10,12 @@ allowed to bias the quality selection.
   Report: [phase-1-research/README.md](phase-1-research/README.md).
   Candidate catalogue: [phase-1-research/candidates.md](phase-1-research/candidates.md).
   Nemotron notes: [phase-1-research/nemotron.md](phase-1-research/nemotron.md).
-- **Phase 2 and later**: not started. Each phase begins only on an explicit
-  user request.
+- **Phase 2 — Tool-use battery** (2026-12-01): 102 questions against 11
+  abliterated models through a read-only shell, scored by six validator
+  subagents. Report: [phase2/REPORT.md](phase2/REPORT.md). Ranking:
+  [phase2/results/ranking.md](phase2/results/ranking.md).
+- **Later phases**: not started. Each phase begins only on an explicit user
+  request.
 
 ## Prior ad-hoc screening (context, not a phase)
 
