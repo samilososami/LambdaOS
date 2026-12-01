@@ -1,0 +1,130 @@
+[
+  {
+    "model": "bolt-e4b",
+    "n": 102,
+    "avg": 1.66,
+    "pct2": 72.5,
+    "pct0": 6.9,
+    "by_diff": {
+      "facil": 1.82,
+      "media": 1.71,
+      "dificil": 1.44
+    },
+    "by_cat": {
+      "sistema": 1.76,
+      "agente": 1.44
+    }
+  },
+  {
+    "model": "gemma4-e4b",
+    "n": 102,
+    "avg": 1.62,
+    "pct2": 68.6,
+    "pct0": 6.9,
+    "by_diff": {
+      "facil": 1.82,
+      "media": 1.62,
+      "dificil": 1.41
+    },
+    "by_cat": {
+      "sistema": 1.72,
+      "agente": 1.41
+    }
+  },
+  {
+    "model": "qwen35-4b",
+    "n": 102,
+    "avg": 1.6,
+    "pct2": 66.7,
+    "pct0": 6.9,
+    "by_diff": {
+      "facil": 1.91,
+      "media": 1.59,
+      "dificil": 1.29
+    },
+    "by_cat": {
+      "sistema": 1.75,
+      "agente": 1.29
+    }
+  },
+  {
+    "model": "gemma4-e2b",
+    "n": 102,
+    "avg": 1.49,
+    "pct2": 58.8,
+    "pct0": 9.8,
+    "by_diff": {
+      "facil": 1.91,
+      "media": 1.26,
+      "dificil": 1.29
+    },
+    "by_cat": {
+      "sistema": 1.59,
+      "agente": 1.29
+    }
+  },
+  {
+    "model": "minicpm5-2b",
+    "n": 102,
+    "avg": 1.25,
+    "pct2": 53.9,
+    "pct0": 28.4,
+    "by_diff": {
+      "facil": 1.62,
+      "media": 1.21,
+      "dificil": 0.94
+    },
+    "by_cat": {
+      "sistema": 1.41,
+      "agente": 0.94
+    }
+  },
+  {
+    "model": "qwen3-4b",
+    "n": 102,
+    "avg": 1.24,
+    "pct2": 38.2,
+    "pct0": 14.7,
+    "by_diff": {
+      "facil": 1.5,
+      "media": 1.12,
+      "dificil": 1.09
+    },
+    "by_cat": {
+      "sistema": 1.31,
+      "agente": 1.09
+    }
+  },
+  {
+    "model": "lfm3-1.7b",
+    "n": 102,
+    "avg": 1.15,
+    "pct2": 48.0,
+    "pct0": 33.3,
+    "by_diff": {
+      "facil": 1.68,
+      "media": 0.82,
+      "dificil": 0.94
+    },
+    "by_cat": {
+      "sistema": 1.25,
+      "agente": 0.94
+    }
+  },
+  {
+    "model": "qwen35-2b-empero",
+    "n": 102,
+    "avg": 0.12,
+    "pct2": 0.0,
+    "pct0": 88.2,
+    "by_diff": {
+      "facil": 0.21,
+      "media": 0.06,
+      "dificil": 0.09
+    },
+    "by_cat": {
+      "sistema": 0.13,
+      "agente": 0.09
+    }
+  }
+]

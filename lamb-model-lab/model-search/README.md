@@ -14,6 +14,10 @@ allowed to bias the quality selection.
   abliterated models through a read-only shell, scored by six validator
   subagents. Report: [phase2/REPORT.md](phase2/REPORT.md). Ranking:
   [phase2/results/ranking.md](phase2/results/ranking.md).
+- **Phase 3 — Two ~2B candidates** (2026-12-01): Gemma 4 E2B and Qwen3.5-2B
+  EmperoAI on the same 102-question bank. Report:
+  [phase3/REPORT.md](phase3/REPORT.md). Eight-model ranking:
+  [phase3/results/ranking8.md](phase3/results/ranking8.md).
 - **Later phases**: not started. Each phase begins only on an explicit user
   request.
 
