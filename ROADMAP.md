@@ -21,10 +21,11 @@ development deployment and physically verified behavior.
   chain is stock `cmd2` → custom `cmd4` → `cmd5` status 6 (no rollback) →
   overflow boots the custom app. `2F 24` is RFREG version, not a bootloader
   read. CVE-2023-36482 is a low-severity DoS, not a code-execution path. The
-  decoy boot path is proven and a minimal image built from the stock app (a
-  2-byte OID `0x28` patch) boots and answers with the patched value; the
-  pr0misc payload does not boot on this unit. The own read primitive and raw
-  RF mode are the next steps; reader-side nested still needs original R&D.
+  decoy boot path is proven; a minimal image built from the stock app boots,
+  and an own read primitive now exists and dumped the S10 bootloader
+  (`0x0–0x1FFF`): it is byte-identical to the public S9 dump. The next steps
+  are persistence (programming the boot magic from the payload) and raw RF
+  mode; reader-side nested still needs original R&D.
 
 ## 1. Reproducible system foundation
 

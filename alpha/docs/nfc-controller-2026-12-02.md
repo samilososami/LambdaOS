@@ -393,3 +393,27 @@ recovery restored the NFC afterwards (`37/37`, `mState=on`). This validates the
 write → overflow → boot pipeline with our own image; the pr0misc image failure
 was its payload, not the method. Next: an own read primitive (a handler that
 returns memory) to dump the bootloader, then raw RF mode.
+
+### Read primitive and S10 bootloader dump (2026-12-02)
+
+- The custom image now carries a read handler (Thumb, ARMv6-M) at app offset
+  `0x23068`, called from the OID `0x28` handler (`bl` patched at `0xfbe0`).
+  Request `2f 28 06 05 <addr32> <n>` → `4f 28 <n+1> 00 <bytes>`.
+- Verified on device: `0x2000` returns `FF FF FF FF`, the handler address
+  returns its own bytes, and `0x0` returns `00 30 00 20` (initial SP) — the
+  bootloader flash is readable from the app.
+- The full `0x0–0x1FFF` dump completed (128 blocks, no failures): 8,192 bytes,
+  SHA-256 `e562cb3d…`, **byte-identical to the public S9 bootloader dump**
+  (0 differences). The S10 bootloader is the same build.
+- Boot gate (confirmed from the dump): `[0x2000] == 0x5AF00FA5` **and** bit 0
+  of `[0x40022C00] == 0` → jump to `[0x200C]` (app entry); otherwise the
+  bootloader at `0x331` runs.
+- The magic is programmed only by a verified `cmd5` (`0x1818` literal → flash
+  write `0x1008`). `cmd4` refuses the `0x2000` page unless the data's first
+  word is `0xFFFFFFFF`. This explains every decoy result: an update session
+  invalidates the magic, and a failed `cmd5` leaves the chip booting the
+  bootloader; the overflow boot works without the magic.
+- Persistence path (next experiment, recoverable): the app-side payload can
+  call the bootloader's flash routine `0x1008` to program the magic word
+  itself, making the custom app boot normally across resets. The stock
+  recovery remains the fallback.
