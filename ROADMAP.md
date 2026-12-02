@@ -15,8 +15,9 @@ development deployment and physically verified behavior.
 - Lamb model work is preserved and paused; no fine-tuning has started.
 - NFC: the S3NRN82 bootloader accepted an oversized signature in a no-flash
   probe on the reference SM-G973F; a custom firmware image based on the stock
-  firmware was statically validated. No NFC firmware write has been performed;
-  the first stock-image write test is the next gate.
+  firmware was statically validated. The stock app image was written with its
+  S10 hash/signature and the controller initialized (`mState=on`); the custom
+  firmware remains the next gate.
 
 ## 1. Reproducible system foundation
 

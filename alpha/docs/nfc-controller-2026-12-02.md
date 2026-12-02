@@ -6,8 +6,10 @@ Status labels in this document:
 - **Statically validated** — checked offline against the exact stock image.
 - **Not tested** — planned or inferred, not a product claim.
 
-No ROM, partition or NFC firmware has been flashed by this work. The first
-NFC firmware write test is the next gate; this document is updated after it.
+The NFC firmware has been written in a stock recovery test on the reference
+device. The stock app, its SHA-256 and its stock signature restored the
+controller; no ROM or Android partition has been flashed. The custom firmware
+remains the next gate.
 
 ## Device and stack
 
@@ -188,3 +190,26 @@ custom image.
 - NFC Forum, NCI 1.0 §8.2:
   <https://github.com/ElectronicCats/ElectronicCats-PN7150/blob/master/datasheets/NFC%20Forum/NFC%20Controller%20Interface%20Specification%20V1.0.pdf>
 - mfoc-hardnested: <https://github.com/nfc-tools/mfoc-hardnested>
+
+## Update — 2026-12-02: stock recovery and custom path
+
+The first write-only test used the first 151,552 bytes of the stock file and the
+public S9 hash/signature. The controller accepted the write but did not boot the
+app. The correct stock app is the **last** 151,552 bytes of the stock container
+(SHA-256 `dbd046e0…`); the stock signature block at container offset `0xAC` and
+the app hash reflashed it. After the write the HAL initialized and the NFC state
+reached `mState=on`; the controller answered NCI traffic again. The stock
+recovery is verified on the reference device.
+
+The public custom image is built on the wrong first slice. Rebased on the real
+app, the custom image has SHA-256 `ea4a1a6d…`, 3,903 patched bytes, the payload
+at app offset `0x229B4` and the hooks at `0x20D0`, `0x5E64`, `0x1102C`,
+`0x110E0` and `0x1B0A4`. Its hash is not covered by the stock signature. The
+persistent custom path therefore needs the public SVE-2019-16169 overflow to
+bypass the signature check, with the custom app hash supplied in `cmd2` so the
+`COMPLETE` hash check matches the written image. The S10 shellcode (`LR=0x0165`)
+and the test tool are not yet validated on the reference device; a read-only
+full-exploit/dump test is the next gate. The RAM-resident payload path
+(`run_advanced`) remains an alternative for non-persistent emulation and
+sniffer work. The stock recovery artifacts and the signature block are retained
+privately and are not published.
