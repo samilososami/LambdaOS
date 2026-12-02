@@ -454,3 +454,17 @@ returns memory) to dump the bootloader, then raw RF mode.
   tail-jump to the original handler.
 - The sniffer is the base for capturing authentication exchanges (nonces and
   parity) and then integrating mfkey32, nested, hardnested and darkside.
+
+### RF hook test (2026-12-02)
+
+- The app's interrupt-vector source array lives at `0x24B80–0x24BB8`; the IRQ12
+  entry is the literal `0x9F57` at `0x24BAC`. Patching that literal to our
+  trampoline address makes the app install the hook at every boot — verified on
+  device: `[0x20000030] == 0x25069` after the decoy boot.
+- IRQ12 did not fire during HAL-driven NFC without a card (the capture counter
+  stayed unchanged), and the assumed ring area at `0x20002000` is in use by the
+  app (it holds data, not captures). Writing there on a real RF exchange could
+  corrupt application state.
+- Next: map the app's RAM usage through the read primitive (12 KB, 64-byte
+  chunks), choose a genuinely free buffer, and retest the hook with a card.
+  The stock image was restored after the test (`mState=on`).

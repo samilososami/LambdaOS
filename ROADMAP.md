@@ -26,9 +26,10 @@ development deployment and physically verified behavior.
   (`0x0–0x1FFF`): it is byte-identical to the public S9 dump. Persistence is
   achieved: the payload writes the boot magic via the bootloader flash routine
   and the S10 now boots the custom firmware across resets (NFC works,
-  `mState=on`). The raw-RF foundation is mapped (parity register, send command,
-  RF buffers, a RAM-hookable interrupt table); the next step is the RF-frame
-  sniffer for authentication exchanges, then emulation and reader-side attacks.
+  `mState=on`). The raw-RF foundation is mapped and the IRQ12 hook installs
+  from the app's own vector array; the next step is mapping the app's RAM to
+  place a safe capture buffer, then the authentication-exchange sniffer with a
+  card, emulation and reader-side attacks.
 
 ## 1. Reproducible system foundation
 
