@@ -17,7 +17,9 @@ development deployment and physically verified behavior.
   probe on the reference SM-G973F; a custom firmware image based on the stock
   firmware was statically validated. The stock app image was written with its
   S10 hash/signature and the controller initialized (`mState=on`); the custom
-  firmware remains the next gate.
+  firmware remains the next gate. A read-only S10 exploit probe did not obtain a
+  bootloader dump (`2F 24 04` returned `FF`); the combined custom update is the
+  next experiment.
 
 ## 1. Reproducible system foundation
 

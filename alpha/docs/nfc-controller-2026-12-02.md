@@ -213,3 +213,15 @@ full-exploit/dump test is the next gate. The RAM-resident payload path
 (`run_advanced`) remains an alternative for non-persistent emulation and
 sniffer work. The stock recovery artifacts and the signature block are retained
 privately and are not published.
+
+### Read-only S10 exploit probe
+
+The public `performNewExploit` + `dumpBootloader` sequence was run read-only on
+the reference S10. It did not hang, but `2F 24 04` returned `FF` for the whole
+`0x0000–0x1FFF` range: the S10 bootloader is not readable like the S9 dump, and
+the `cmd2` responses differ (`01…` instead of `81…`). No S10 bootloader dump was
+obtained; the S9 `LR=0x0165`/test-tool path is unproven on the S10. The stock
+recovery loader restored the NFC afterwards (`mState=on`). The next persistent
+custom attempt is the combined update: S10 overflow + the custom app hash in
+`cmd2` + the custom app in `cmd4` + `cmd5`, without relying on the test-tool
+read. The stock recovery remains the fallback.
