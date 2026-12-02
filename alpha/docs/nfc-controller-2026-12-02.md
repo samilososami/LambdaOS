@@ -417,3 +417,22 @@ returns memory) to dump the bootloader, then raw RF mode.
   call the bootloader's flash routine `0x1008` to program the magic word
   itself, making the custom app boot normally across resets. The stock
   recovery remains the fallback.
+
+### Persistence achieved (2026-12-02)
+
+- The handler now includes OID `0x28` sub-command `0x07`: it calls the
+  bootloader's flash routine `0x1008` to program `0x5AF00FA5` at `0x2000` from
+  app context.
+- Verified on device: read before the write `FF FF FF FF`; write status `00`;
+  read after `A5 0F F0 5A`.
+- After an HAL restart (chip power cycle, normal boot path, **no exploit**),
+  the chip boots the custom app: the test tool answers the read command
+  (`0x2000` returns the magic and `0x25068` returns the handler bytes) and
+  `00 01 00 00` (bootinfo) gets no response — the bootloader is not running.
+  The HAL initializes and NFC works (`mState=on`).
+- The S10 now runs custom firmware **persistently across resets**. Updating it
+  uses the same loop: decoy write (invalidates the magic) → overflow boot → the
+  new image writes the magic again → persistent. The stock recovery remains the
+  fallback.
+- Next: the feature payload — raw RF mode with parity, then emulation, sniffer
+  and the reader-side attacks.

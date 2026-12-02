@@ -23,9 +23,11 @@ development deployment and physically verified behavior.
   read. CVE-2023-36482 is a low-severity DoS, not a code-execution path. The
   decoy boot path is proven; a minimal image built from the stock app boots,
   and an own read primitive now exists and dumped the S10 bootloader
-  (`0x0–0x1FFF`): it is byte-identical to the public S9 dump. The next steps
-  are persistence (programming the boot magic from the payload) and raw RF
-  mode; reader-side nested still needs original R&D.
+  (`0x0–0x1FFF`): it is byte-identical to the public S9 dump. Persistence is
+  achieved: the payload writes the boot magic via the bootloader flash routine
+  and the S10 now boots the custom firmware across resets (NFC works,
+  `mState=on`). The next step is the feature payload — raw RF mode with
+  parity, then emulation, sniffer and reader-side attacks.
 
 ## 1. Reproducible system foundation
 
