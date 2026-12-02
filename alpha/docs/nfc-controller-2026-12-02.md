@@ -358,3 +358,25 @@ Verification canaries: `2f 28 03 01 ff ff` (the stock app rejects with status
 against the stock baseline. After the test the stock image is restored with
 the proven recovery loader. No reboot, no bootloader-region write. The result
 is recorded below.
+
+### Decoy test result (2026-12-02)
+
+- The decoy write worked at the bootloader level: `cmd2` with the S10 stock
+  hash and signature passed, `cmd4` wrote 37/37 sectors with ACKs, and `cmd5`
+  answered status 6 (hash mismatch, **no rollback**).
+- After the overflow, the custom app did **not** respond to the test tool; the
+  chip returned to the bootloader on the next power-up.
+- Planting the `0x5AF00FA5` magic in the image does not work: the `0x2000`
+  page write is refused/lost and the bootloader runs. Preserving the magic of a
+  previous stock recovery and writing the custom data only from `0x3000` also
+  fails: the update session invalidates the magic.
+- **Decisive control:** the stock app with one flipped padding byte (so `cmd5`
+  fails and no magic is programmed) was written and booted through the
+  overflow. The test tool answered `4f 28 01 00` (update unlock rejected),
+  `4f 28 00 12`, `4f 24 09 00 FF×8` and `4f 26 01 00`. **The overflow boots the
+  app without the boot magic.**
+- Conclusion: the decoy boot path is valid; the pr0misc custom image itself
+  does not boot on this unit. The next step is offline: validate and fix the
+  custom app (hook/startup targets against the S10 app) or build a minimal
+  patched app first, then repeat the decoy + overflow. The stock recovery
+  restored the NFC after every test (`37/37`, `mState=on`).

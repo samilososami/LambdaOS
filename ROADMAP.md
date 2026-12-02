@@ -21,8 +21,10 @@ development deployment and physically verified behavior.
   chain is stock `cmd2` → custom `cmd4` → `cmd5` status 6 (no rollback) →
   overflow boots the custom app. `2F 24` is RFREG version, not a bootloader
   read. CVE-2023-36482 is a low-severity DoS, not a code-execution path. The
-  decoy test and an own read primitive are the next gates; reader-side nested
-  still needs original R&D.
+  decoy boot path is proven (a stock image with a failed `cmd5` still boots
+  through the overflow), but the pr0misc custom image does not boot on this
+  unit; the next step is offline validation or a minimal custom image, and
+  reader-side nested still needs original R&D.
 
 ## 1. Reproducible system foundation
 
