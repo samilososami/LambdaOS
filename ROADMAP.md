@@ -26,10 +26,11 @@ development deployment and physically verified behavior.
   (`0x0–0x1FFF`): it is byte-identical to the public S9 dump. Persistence is
   achieved: the payload writes the boot magic via the bootloader flash routine
   and the S10 now boots the custom firmware across resets (NFC works,
-  `mState=on`). The raw-RF foundation is mapped and the IRQ12 hook installs
-  from the app's own vector array; the next step is mapping the app's RAM to
-  place a safe capture buffer, then the authentication-exchange sniffer with a
-  card, emulation and reader-side attacks.
+  `mState=on`). The raw-RF foundation is mapped; the IRQ12 hook installs from
+  the app's own vector array and the capture ring sits in a verified free RAM
+  region. RAM does not survive the HAL power cycle, so the next step is either
+  a flash flush for reader-side captures or the card-side emulation path for
+  mfkey32; emulation and reader-side attacks follow.
 
 ## 1. Reproducible system foundation
 

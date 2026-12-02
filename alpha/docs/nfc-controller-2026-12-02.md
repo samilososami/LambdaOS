@@ -468,3 +468,25 @@ returns memory) to dump the bootloader, then raw RF mode.
 - Next: map the app's RAM usage through the read primitive (12 KB, 64-byte
   chunks), choose a genuinely free buffer, and retest the hook with a card.
   The stock image was restored after the test (`mState=on`).
+
+### RAM map and capture-readback constraint (2026-12-02)
+
+- The full 12 KB RAM was dumped through the read primitive (192 chunks, no
+  failures). Layout: `0x20000000` vector table; `0x20000100–0x20001600` app
+  globals and buffers; `0x20001636–0x20001E3D` a ~2 KB zero region;
+  `0x20001E3E–0x20002EFF` dense scratch/crypto data; the active stack sits near
+  `0x20002F00–0x20002FFF`.
+- The pr0misc `TagState` at `0x20002000` falls inside the dense region — a
+  likely reason their payload destabilised the stock app.
+- The capture ring moved to `0x20001680` (inside the zero region): the hook
+  installs (`[0x20000030] == 0x25069`), the ring stays untouched by the app, and
+  IRQ12 fires only on real RF events (one event during the exploit boot; none
+  during normal HAL cycles).
+- RAM does **not** survive the HAL power cycle (the counter resets after
+  start/stop cycles). Reading a card-session capture therefore requires either
+  flushing it to flash during the session (with flash-program stall risks) or a
+  session in which the host itself drives the RF exchange.
+- Both options are open; the card-side emulation path (where our firmware
+  generates the nonces) is the more direct route to mfkey32, while the
+  reader-side capture needs the flush design. The stock image was restored
+  after the experiments (`mState=on`).
