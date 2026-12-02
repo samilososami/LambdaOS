@@ -72,6 +72,32 @@ identified as design material rather than implemented screens.
 See the [kernel source snapshot](kernel/README.md) and
 [capability matrix](kernel/CAPABILITY-MATRIX.md).
 
+### NFC: our own controller firmware
+
+The NFC line is one of the most demanding parts of the project, and the one I am
+proudest of. The S10's Samsung S3NRN82 controller normally runs a closed
+firmware that only speaks standard NCI: authentication happens inside the chip
+and the host never sees parity, nonces or raw frames. That makes key recovery
+and full Mifare Classic emulation impossible, no matter how good the app is.
+
+We worked through the controller: its stock application image, the NCI and
+vendor command dispatcher, the bootloader and its signature check. The result is
+a custom firmware built from the phone's own stock image, written to the
+controller, booted through the bootloader, and — after teaching it to program the
+boot magic itself — made persistent across resets. The S10 now boots firmware we
+build, with a working memory-read primitive and our own handlers. The stock
+recovery path remains available and has been re-verified after every experiment.
+
+This gives us full control of the NFC emitter. It is the base on top of which the
+attacks and recovery workflows that normally require dedicated hardware costing
+hundreds of dollars are integrated: dictionary and known-key workflows already
+use the standard API; card emulation, nonce capture, mfkey32 and the reader-side
+attacks are being built on this firmware.
+
+The engineering record, the verification boundaries and the remaining gates are
+documented in
+[`alpha/docs/nfc-controller-2026-12-02.md`](alpha/docs/nfc-controller-2026-12-02.md).
+
 ### Lambda Operator and Core
 
 The native `org.lambdaproject.lambda` application is the current control centre.

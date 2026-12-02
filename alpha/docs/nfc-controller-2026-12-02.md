@@ -436,3 +436,21 @@ returns memory) to dump the bootloader, then raw RF mode.
   fallback.
 - Next: the feature payload — raw RF mode with parity, then emulation, sniffer
   and the reader-side attacks.
+
+### Raw RF foundation (2026-12-02)
+
+- Register map: `0x40020004` bit `0x4000` enables parity; `0x40020008` length;
+  `0x4002000C` configuration; `0x40020010` send command (`0x80003` =
+  transmit with parity); `0x40020100` response data; `0x40020200` command data;
+  `0x40020048` bit length.
+- The bootloader's interrupt vectors dispatch through a RAM table at
+  `0x20000000` (IRQ n → `[0x20000000 + 4n]`), so any interrupt can be hooked by
+  writing a pointer in RAM from our firmware, without touching the bootloader.
+- RAM is 12 KB (`0x20000000–0x20002FFF`); reads above it fault (recovered by the
+  HAL power cycle).
+- IRQ12's handler (`0x9F56`, entry at `0x20000030`) touches the RF SAK register
+  `0x40020040`; it is the candidate hook for an RF-frame sniffer: on each
+  event, copy the command/response buffers and the length to a RAM ring, then
+  tail-jump to the original handler.
+- The sniffer is the base for capturing authentication exchanges (nonces and
+  parity) and then integrating mfkey32, nested, hardnested and darkside.
