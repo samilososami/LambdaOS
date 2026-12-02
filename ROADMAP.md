@@ -24,7 +24,8 @@ development deployment and physically verified behavior.
   emulation data without a flash write; the persistent custom flash still
   needs an S10-specific exploit (the S9 boot magic and read path do not apply),
   and a reader/tag test is the next emulation gate. CVE-2023-36482 is a
-  low-severity DoS, not a persistent-path unlock.
+  low-severity DoS with no public exploit; the S10 app is older and the
+  app-side buffer is plausible, but code execution there is original R&D.
 
 ## 1. Reproducible system foundation
 

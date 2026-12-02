@@ -284,6 +284,20 @@ emulation gate; the nested reader-side is separate R&D.
   S10); the RAM/test tool is the working path for non-persistent
   emulation/sniffer/soft clone. Reader-side nested remains out of reach.
 
+### CVE-2023-36482 research (2026-12-02)
+
+- Samsung/NVD classify CVE-2023-36482 as a low-severity (CVSS 4.3, vendor
+  severity 2.0) buffer copy in the S3NRN82 family that causes an NFC service
+  restart. No public exploit or technical details are available; VulDB lists it
+  as a denial of service with no exploit.
+- The S10 app image is dated 2018-12-27, older than the 2023 report, so the
+  app-side buffer is plausibly present. Turning the DoS into code execution
+  would be original app-firmware R&D, not a ready exploit.
+- The S10 bootloader remains the blocker for the persistent custom flash: the
+  S9 hidden read path returns `FF`, no S10 dump is public, and the S9 exploit
+  does not carry over. The S10-specific bootloader exploit or a sacrificial S10
+  dump is required.
+
 ### Toggle retry
 
 The combined update was retried with the normal stock write toggle
