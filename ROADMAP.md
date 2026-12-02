@@ -1,6 +1,6 @@
 # LambdaOS roadmap
 
-Updated 22 November 2026. Status labels distinguish published source,
+Updated 2 December 2026. Status labels distinguish published source,
 development deployment and physically verified behavior.
 
 ## Current checkpoint
@@ -13,6 +13,10 @@ development deployment and physically verified behavior.
 - Operator `0.2.0-operator.4` includes bounded Wi-Fi capture, WPS and offline
   verification workflows with persistent receipts and thermal limits.
 - Lamb model work is preserved and paused; no fine-tuning has started.
+- NFC: the S3NRN82 bootloader accepted an oversized signature in a no-flash
+  probe on the reference SM-G973F; a custom firmware image based on the stock
+  firmware was statically validated. No NFC firmware write has been performed;
+  the first stock-image write test is the next gate.
 
 ## 1. Reproducible system foundation
 

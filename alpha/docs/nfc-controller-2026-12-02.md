@@ -1,0 +1,190 @@
+# S3NRN82 NFC controller research — 2026-12-02
+
+Status labels in this document:
+
+- **Verified on the reference device** — observed on the SM-G973F over ADB.
+- **Statically validated** — checked offline against the exact stock image.
+- **Not tested** — planned or inferred, not a product claim.
+
+No ROM, partition or NFC firmware has been flashed by this work. The first
+NFC firmware write test is the next gate; this document is updated after it.
+
+## Device and stack
+
+- Reference device: Samsung Galaxy S10 SM-G973F (`beyond1lte`, Exynos 9820).
+- NFC controller: Samsung S3NRN82 (Cortex-M0 class), I2C at `0x27`, exposed as
+  `/dev/sec-nfc`; kernel driver `drivers/nfc/sec_nfc.c`.
+- Android stack: LineageOS 22.2, Samsung `nfc_nci_samsung` HAL (HIDL 1.2),
+  proprietary NCI GID `0x0F` (`FW_CFG`, `clearLMRT`, `fw_force_update`).
+- Stock firmware: `sec_s3nrn82_firmware.bin`, 151,852 bytes, SHA-256
+  `d315cd8bf47d90b7537aa978cb52299b7f2a56e8748588fb980b83ee823c0bfb`.
+  The app payload is 151,552 bytes at flash `0x2000`; the 300-byte header is
+  stored in front of it.
+- The HAL binary is a byte transport. Strings and on-device checks found no
+  MIFARE, parity or raw-mode interface.
+
+## Why the stock stack cannot run Crypto1 reader attacks
+
+NCI 1.0 §8.2.1: NFC-A Data Messages do not carry the Crypto1 parity bits; the
+NFCC inserts, checks and removes them. Samsung's MIFARE interface and
+`MifareClassic.authenticateSectorWithKeyA()` are black-box oracles: the key and
+UID go in, success or failure comes out, and the host never sees nonces,
+keystream or parity.
+
+Consequences with the stock firmware and NCI stack:
+
+- `mfoc` (nested), `mfoc-hardnested` and `mfcuk` (darkside) cannot work.
+- Full Mifare Classic emulation is impossible; Android HCE only covers
+  ISO-DEP/APDU.
+- Gen1a `0x40/0x43` and Gen3 APDU commands are not reachable through the
+  Android API.
+- A fixed NFCBinder bridge would at most provide known-key reads/writes,
+  dictionary checks and EMV, not key recovery.
+
+## Bootloader vulnerability and no-flash probe
+
+The S3NRN82 bootloader does not validate the signature length before copying
+it to a stack buffer. The publicly documented research is SVE-2019-16169
+(Samsung, March 2020 SMR; the pr0misc research labels it CVE-2021-25464).
+Samsung shipped a fix for chips manufactured from April 2020; an older chip
+can still be vulnerable.
+
+A controlled no-flash probe was run on the reference device:
+
+- Control: `ENTER_UPDATEMODE` with a 32-byte hash and a 128-byte signature —
+  the bootloader acknowledges the frames and keeps responding to
+  `GET_BOOTINFO`.
+- Probe: the same command with an oversized hash (0x2A0 bytes) — the
+  bootloader acknowledges the frames and then stops responding for at least
+  5 seconds.
+- The probe was reproduced twice. Closing the device and restarting the
+  Samsung HAL recovered the controller. No flash write, no reboot.
+
+**Verified on the reference device:** this unit is vulnerable to the
+bootloader overflow.
+
+The probe deliberately did not send the update-sector or complete commands.
+Writing the bootloader region itself is out of scope: a corrupt bootloader has
+no software recovery, while the app region can be restored with the stock
+firmware.
+
+## Custom firmware image
+
+The public research project `pr0misc/Samsung_S3NRN82_Research` was used as the
+starting point. The image is built on the exact stock S10 file above:
+
+- `custom_firmware.bin`, 151,552 bytes, SHA-256
+  `71aff06cc2d27134a30058ec219911bfd983c2da32428adf1aee91edacfdd7b5`.
+- 3,904 changed bytes in 155 ranges relative to the stock 151,552-byte image.
+- One header byte changes the build-date string; the two 128-byte header
+  blocks (signature/certificate material) are unchanged.
+- The payload is at file offset `0x22AE0`, 3,988 bytes. It matches the
+  compiled `functions.bin` except for 51 relocation bytes; all **28/28** BL
+  targets resolve to the expected payload functions.
+- Verified hooks:
+  - `0x21FC` → `overrideStartup`
+  - `0x5F90` → `potentialMemorySetup`
+  - `0x11158` → `overrideVersionNumber`
+  - `0x1120C` → `getArbitraryMemory`
+  - `0x1B1D0` → `handleNfcRequest`
+- Additional patches disable version/check branches and adjust two startup
+  paths.
+
+The payload contains parity helpers (`cryptoParity`, `checkParity`,
+`sendNfcParityResponse`, `sendNfcBitResponse`), block/select handlers and the
+sniffer log. These are the building blocks for raw mode and card emulation;
+they are **not** a working nested/hardnested/darkside/emulation product yet.
+The private image and build inputs are retained locally and are not part of
+this repository.
+
+## Write-only loader
+
+A separate write-only loader was built to validate the flash path without the
+signature-bypass exploit:
+
+- Normal update path only: `ENTER_UPDATEMODE` with the public stock S9 hash
+  and signature, 37 sectors of 4 KiB from `0x2000` to `0x26FFF`, then
+  `COMPLETE`.
+- Total write: exactly 151,552 bytes. The loader never sends an address below
+  `0x2000`, never touches the bootloader, and does not run the exploit or the
+  test-tool commands.
+- The first test writes the stock app image back (same behavior as the current
+  firmware), then the custom image, then the runtime checks.
+
+Open risks in the loader path:
+
+- The loader uses the public S9 stock hash/signature. The S10 bootloader may
+  accept or reject it; this is the main unknown.
+- The S9 bootloader dump shows that `COMPLETE` re-hashes the written data and
+  compares it with the hash from `ENTER_UPDATEMODE`. With the S9 hash and S10
+  data the check will fail; the loader ignores the response and the write has
+  already happened. The S9 boot path does not re-verify the data hash. The S10
+  may differ.
+- The S9 exploit's `LR=0x0165` shellcode is not verified on the S10. The
+  write-only loader avoids it; the exploit is a separate gate.
+
+## Read-only bootloader dump attempt
+
+The public research uses a `2F 24 04` read command to dump the bootloader.
+On the reference S10 this command is not exposed without the exploit's
+test-tool setup: the first read returned no response, the I2C transaction
+timed out and the controller stopped answering. Restarting the Samsung HAL
+recovered it; `nfc_test` reports `BL ver: 81.00.0E.00, INT: OK`, the HAL is
+running and `mState=on`. No flash was written and no reboot was needed.
+
+This is why the bootloader evidence in this document is the public S9 dump,
+not an S10 dump; the S10 bootloader is a different build (`82 00 01 00`
+versus `82 00 00 00`).
+
+## Backup and recovery
+
+Before any write, a private backup was taken of:
+
+- the stock NFC firmware (the 151,852-byte image above, hash verified);
+- device metadata (`getprop`, `dumpsys nfc`, `nfc_test`, storage/partition
+  layout);
+- the user-visible files needed for a recovery scenario (photos, documents,
+  downloads, pictures);
+- the local ROM artifact hashes and paths.
+
+The backup is retained privately; it is not part of this repository and
+contains no keys or credentials in the published tree. The stock firmware is
+the recovery image. A corrupt app region is recoverable with the stock
+firmware through the HAL/Odin path; the bootloader is never written by the
+custom image.
+
+## Next steps
+
+1. Write the stock app image with the write-only loader; verify that the NFC
+   stack still initializes and the controller reports `INT: OK`.
+2. If that passes, write the custom image and repeat the checks.
+3. Only then validate the payload runtime (raw mode, parity hooks, emulation)
+   and decide how to expose typed `nfc.*` operations through Operator/Core.
+4. Keep every write explicit, target-bound and covered by a receipt; never
+   expose an arbitrary root shell.
+
+## Limits
+
+- This is static validation plus a recovered no-flash probe. It is not a
+  claim that nested, hardnested, darkside or full Mifare Classic emulation
+  works on the S10.
+- The S10 bootloader's signature acceptance, `COMPLETE` behavior and boot-time
+  verification are not measured; they are inferred from the public S9 dump.
+- The custom payload's runtime, RF timing and reader compatibility are not
+  tested.
+- Only the owner's device and lab cards are in scope. No third-party
+  credentials, payment data or captures are part of this work.
+
+## References
+
+- Pentest Partners, *Breaking Samsung firmware or turning your S8/S9/S10 into
+  a DIY Proxmark*: <https://www.pentestpartners.com/security-blog/breaking-samsung-firmware-or-turning-your-s8-s9-s10-into-a-diy-proxmark/>
+- Christopher Wade, Black Hat USA 2020 / DEF CON 28:
+  <https://i.blackhat.com/USA-20/Thursday/us-20-Wade-Beyond-Root-Custom-Firmware-For-Embedded-Mobile-Chipsets.pdf>
+- Iskuri, S3NRN82 reverse engineering:
+  <https://github.com/Iskuri/Samsung-NFC-Controller-Reverse-Engineering>
+- pr0misc, S3NRN82 research:
+  <https://github.com/pr0misc/Samsung_S3NRN82_Research>
+- NFC Forum, NCI 1.0 §8.2:
+  <https://github.com/ElectronicCats/ElectronicCats-PN7150/blob/master/datasheets/NFC%20Forum/NFC%20Controller%20Interface%20Specification%20V1.0.pdf>
+- mfoc-hardnested: <https://github.com/nfc-tools/mfoc-hardnested>

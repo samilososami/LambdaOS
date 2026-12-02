@@ -5,6 +5,7 @@ Registro de ideas y decisiones del proyecto. Las propuestas de este documento se
 Las nuevas ideas se añadirán aquí con fecha, sin borrar el historial de decisiones. Si cambia una idea, se indicará qué sustituye. El texto para GitHub se mantiene como borrador hasta comprobar sus promesas.
 
 ## TO-DO — pendientes de verificar o corregir
+- [ ] **NFC · firmware custom S3NRN82** (2026-12-02): el bootloader de la unidad aceptó un hash sobredimensionado en una prueba sin flash (recuperada reiniciando el HAL); el firmware custom basado en el stock S10 está validado estáticamente (3.904 bytes parcheados, 28/28 relocations) y el loader write-only solo escribe `0x2000–0x26FFF`. Pendiente: primera escritura de prueba con la imagen stock, después la custom y el runtime. Ver `alpha/docs/nfc-controller-2026-12-02.md`.
 - [ ] **Arreglar infrarrojos** (2026-11-29): el catálogo y la UI están integrados y el Tiqiaa Tview enumera, pero la emisión física sigue sin funcionar con LambdaOS; ZaZa sí emite tras replug. Continuar desde el protocolo capturado (poll/send/data, reportes de 61 bytes, contadores y ACKs) y no dar el tab por terminado hasta validar LED y TV/barra.
 
 Lista viva de comprobaciones y arreglos aplazados. Se actualiza aquí, sin tocar el historial fechado.
