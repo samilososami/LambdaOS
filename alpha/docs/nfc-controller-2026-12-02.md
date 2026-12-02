@@ -250,6 +250,24 @@ path is viable for non-persistent emulation/sniffer work; the persistent custom
 flash remains blocked by the S10 bootloader. A reader/tag test is the next
 emulation gate; the nested reader-side is separate R&D.
 
+### Clone, nested and bootloader research (2026-12-02)
+
+- The RAM/test tool accepts tag-emulation data (`2f 22` → `4f 22`). A soft
+  clone from a known dump is plausible if a real reader accepts the emulated
+  tag; the normal phone already does dictionary/known-key dumps and Gen2 block-0
+  writes. A reader test is pending.
+- Nested/hardnested/darkside remain **not** available: the test tool is
+  card-side and does not expose reader-side raw parity. Card-side mfkey32
+  ("detect reader") may be possible through the emulation/sniffer, but it is
+  unverified.
+- The S10 bootloader is a different build: the S9 boot magic `0x5AF00FA5` at
+  `0x3000` is absent from the S10 app (`51484038` at `0x1000`), `2F 24 04`
+  returns `FF`, and the S9 hidden read/test path does not expose the S10
+  bootloader. The pr0misc project claims S10 support and the RAM/test tool
+  works, but the persistent `cmd4`/`cmd5` write stops after about three sectors.
+  An S10-specific bootloader exploit or dump is required. CVE-2023-36482
+  (S3NRN82 buffer copy, NFC service restart) is a separate app-side lead.
+
 ### Toggle retry
 
 The combined update was retried with the normal stock write toggle

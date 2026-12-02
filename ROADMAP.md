@@ -22,8 +22,9 @@ development deployment and physically verified behavior.
   stopped after about three sectors with both write toggles and the stock
   recovery restored the controller. The RAM/test-tool path accepts tag
   emulation data without a flash write; the persistent custom flash still
-  needs an S10-specific exploit, and a reader/tag test is the next emulation
-  gate.
+  needs an S10-specific exploit (the S9 boot magic and read path do not apply),
+  and a reader/tag test is the next emulation gate. CVE-2023-36482 is a
+  separate app-side lead.
 
 ## 1. Reproducible system foundation
 
