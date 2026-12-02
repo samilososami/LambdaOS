@@ -490,3 +490,55 @@ returns memory) to dump the bootloader, then raw RF mode.
   generates the nonces) is the more direct route to mfkey32, while the
   reader-side capture needs the flush design. The stock image was restored
   after the experiments (`mState=on`).
+
+### NCI host notes (2026-12-02)
+
+Reference sequences for a host-side NCI implementation (extracted from the
+LineageOS `system/nfc` sources and the HAL traces):
+
+- Framing: standard NCI frames; the transport toggles bit 7 of the first byte
+  on each fragment.
+- Initialisation observed from the HAL: `CORE_RESET` (`20 00 01 00`),
+  `CORE_INIT` (`20 01 00`), `CORE_SET_CONFIG` frames (duration, proprietary
+  configuration), then `RF_DISCOVER_MAP` (`21 00`), `RF_DISCOVER` (`21 03`),
+  `RF_DISCOVER_SELECT` (`21 04`) and `RF_DEACTIVATE` (`21 06`).
+- The stock map contains only ISO-DEP `{0x04, 0x03, 0x02}` and NFC-DEP
+  `{0x05, 0x03, 0x03}`. The missing entry is
+  `{MIFARE protocol 0x80, poll mode, MIFARE interface 0x80}`; the ROM patch
+  adds exactly that.
+- Discover uses the vendor technology byte `0x80` (Mifare) with frequency
+  `0x01`.
+- Mifare Classic authentication is sent as an NCI data packet (3-byte data
+  header) whose payload is `[0x60 KeyA | 0x61 KeyB][block][UID 4][key 6]`.
+  The controller performs Crypto1 internally and returns the ACK/NACK; the
+  host never sees parity or nonces.
+- Block read uses the same data path with `[0x30][block]`.
+
+This is the reference for the typed `nfc.*` host work and for the firmware
+hooks; it is not yet an implementation.
+
+### Mifare Classic on the S3NRN82: stack breakthroughs (2026-12-02)
+
+The device now detects a real Mifare Classic 1K card as **Mifare Classic**
+through the AOSP stack, and the dictionary check reaches the key-testing
+stage. Three stack-level findings made this possible:
+
+1. **`NFC_PROTOCOL_T5T` is 0x80 on NCI 2.0**, the same value as
+   `NCI_PROTOCOL_MIFARE`. `RW_SetActivatedTagType` evaluated the T5T branch
+   first, so a Mifare card in POLL_A was routed to `rw_i93_select` and
+   rejected before the Mifare branch. The ROM now intercepts
+   `protocol == NFC_PROTOCOL_MIFARE` at the top of the function and calls
+   `rw_mfc_select`, which succeeds
+   (`E LambdaOS: rwsat proto=128 mode=0 sel=8 len=4`, `rwsat mfc select=0`).
+2. **The same collision in the JNI tech list** classified the tag as
+   `TARGET_TYPE_V` (ISO 15693) instead of `TARGET_TYPE_MIFARE_CLASSIC`.
+   The T5T branch now requires `NFC_DISCOVERY_TYPE_POLL_V` and the Mifare
+   branch `NFC_DISCOVERY_TYPE_POLL_A`; the native tech list is
+   `[MifareClassic (0x8), NfcA (0x1)]` and the system reports a
+   **Mifare Classic 1K** with 16 sectors.
+3. **The tag connect asked for the vendor interface 0x80** and then
+   required the activated interface to match; the S3NRN82 activates Mifare
+   over the standard frame interface, so the check failed
+   (`Connect Failed - status = 255`). The pending ROM uses the frame
+   interface for `TARGET_TYPE_MIFARE_CLASSIC`; the next milestone is the
+   first successful authenticated sector read over the NCI data path.
