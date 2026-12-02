@@ -20,8 +20,10 @@ development deployment and physically verified behavior.
   firmware remains the next gate. A read-only S10 exploit probe did not obtain a
   bootloader dump (`2F 24 04` returned `FF`); the combined custom update
   stopped after about three sectors with both write toggles and the stock
-  recovery restored the controller. The S10-specific exploit or RAM payload is
-  the next research direction.
+  recovery restored the controller. The RAM/test-tool path accepts tag
+  emulation data without a flash write; the persistent custom flash still
+  needs an S10-specific exploit, and a reader/tag test is the next emulation
+  gate.
 
 ## 1. Reproducible system foundation
 

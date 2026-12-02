@@ -238,6 +238,18 @@ update write on the S10; the S10 bootloader is a different build and its
 the RAM-resident payload (`run_advanced`), an S10-specific exploit, or an
 external reader. The stock recovery is verified and remains the fallback.
 
+### RAM/test-tool test
+
+A RAM-only advanced runner (exploit + test tool + `writeTag`/`startTag`, no
+flash write) was run. The test tool responded: `2f 28 01 12` → `4f 28 02 00 12`,
+the `20…` commands and `2f 26 00`, and every `2f 22 fd 00…0b` tag-emulation
+chunk returned `4f 22 01 00`. The chip accepted the tag data without a flash
+write. The runner then stayed in its receive loop and the HAL was stopped; the
+stock recovery loader restored the NFC (`37/37`, `mState=on`). The RAM/test-tool
+path is viable for non-persistent emulation/sniffer work; the persistent custom
+flash remains blocked by the S10 bootloader. A reader/tag test is the next
+emulation gate; the nested reader-side is separate R&D.
+
 ### Toggle retry
 
 The combined update was retried with the normal stock write toggle
