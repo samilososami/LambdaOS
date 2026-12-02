@@ -237,3 +237,13 @@ update write on the S10; the S10 bootloader is a different build and its
 `2F 24 04` read returns `FF`. The next options are a write-mode/toggle retry,
 the RAM-resident payload (`run_advanced`), an S10-specific exploit, or an
 external reader. The stock recovery is verified and remains the fallback.
+
+### Toggle retry
+
+The combined update was retried with the normal stock write toggle
+(`onOffModeOn=1`). It failed identically: about three sectors, then
+`RETURN FAIL`, timeout and no `cmd5`. The stock recovery restored the NFC again
+(`37/37`, `mState=on`). The S10 bootloader does not accept the `cmd4`/`cmd5`
+write after the S9 exploit/test-tool sequence, independent of the toggle. The
+persistent custom flash needs an S10-specific exploit; the RAM payload or an
+external reader are the alternatives.
