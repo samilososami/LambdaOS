@@ -268,6 +268,22 @@ emulation gate; the nested reader-side is separate R&D.
   An S10-specific bootloader exploit or dump is required. CVE-2023-36482
   (S3NRN82 buffer copy, NFC service restart) is a separate app-side lead.
 
+### S10 bootloader research (2026-12-02)
+
+- The pr0misc project describes its custom firmware as **RAM-resident**: the
+  loader triggers the SVE-2019-16169 overflow and uploads the RAM payload. This
+  matches the observed split: the RAM/test tool works, the persistent flash
+  write does not.
+- The S10 remains a different bootloader build: the S9 magic `0x5AF00FA5` is
+  absent from the S10 app, `2F 24 04` returns `FF`, and the S9 hidden read/test
+  path does not expose the S10 bootloader. No public S10 bootloader dump was
+  found; the S9 dump does not apply to the S10 flash.
+- CVE-2023-36482 is a low-severity DoS (NFC service restart), not code
+  execution, and does not unlock the persistent path.
+- The persistent S10 path needs an S10-specific exploit/dump (or a sacrificial
+  S10); the RAM/test tool is the working path for non-persistent
+  emulation/sniffer/soft clone. Reader-side nested remains out of reach.
+
 ### Toggle retry
 
 The combined update was retried with the normal stock write toggle
