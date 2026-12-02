@@ -345,3 +345,16 @@ Next gate: the decoy test (stock `cmd2` → custom `cmd4` → `cmd5` status 6 �
 overflow boots the custom app), with the proven stock recovery as the
 fallback. Reader-side nested/hardnested/darkside still requires a raw
 reader-mode primitive that would be original R&D on top of the patched app.
+
+### Decoy test authorized (2026-12-02)
+
+The owner authorized the decoy flash test on the reference device. The chain
+is: stop the Samsung NFC HAL; `cmd2` with the S10 stock hash `dbd046e0…` and
+the stock signature block → `cmd4` writes the rebased custom app
+(`ea4a1a6d…`, flash `0x2000–0x26FFF`) → `cmd5` is expected to report status 6
+with no rollback → reset → overflow with `LR=0x165` boots the custom app.
+Verification canaries: `2f 28 03 01 ff ff` (the stock app rejects with status
+1; the patched app should accept) and the `2f 24`/`2f 26` test-tool responses
+against the stock baseline. After the test the stock image is restored with
+the proven recovery loader. No reboot, no bootloader-region write. The result
+is recorded below.
