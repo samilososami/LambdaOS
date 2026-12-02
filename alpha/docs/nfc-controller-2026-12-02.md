@@ -380,3 +380,16 @@ is recorded below.
   custom app (hook/startup targets against the S10 app) or build a minimal
   patched app first, then repeat the decoy + overflow. The stock recovery
   restored the NFC after every test (`37/37`, `mState=on`).
+
+### Minimal patched image boots (2026-12-02)
+
+The first image built from the stock app by us (not pr0misc) was tested: a
+2-byte patch at `0xfbe6` (`ldrb r2,[r1]` → `movs r2,#0x7E`) in the OID `0x28`
+handler, which answers the HAL version ping (`2f 28 01 12`). It was written
+with the decoy chain (stock `cmd2`, `cmd4`, `cmd5` status 6) and booted through
+the overflow. The test tool returned `4f 28 02 00 7E` (stock: `00 12`),
+proving the patched image runs. The image hash is `1a05e800…`; the stock
+recovery restored the NFC afterwards (`37/37`, `mState=on`). This validates the
+write → overflow → boot pipeline with our own image; the pr0misc image failure
+was its payload, not the method. Next: an own read primitive (a handler that
+returns memory) to dump the bootloader, then raw RF mode.
