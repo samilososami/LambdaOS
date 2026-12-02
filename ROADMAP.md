@@ -18,8 +18,10 @@ development deployment and physically verified behavior.
   firmware was statically validated. The stock app image was written with its
   S10 hash/signature and the controller initialized (`mState=on`); the custom
   firmware remains the next gate. A read-only S10 exploit probe did not obtain a
-  bootloader dump (`2F 24 04` returned `FF`); the combined custom update is the
-  next experiment.
+  bootloader dump (`2F 24 04` returned `FF`); the combined custom update
+  stopped after about three sectors and the stock recovery restored the
+  controller. The S10-specific exploit or RAM payload is the next research
+  direction.
 
 ## 1. Reproducible system foundation
 

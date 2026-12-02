@@ -225,3 +225,15 @@ recovery loader restored the NFC afterwards (`mState=on`). The next persistent
 custom attempt is the combined update: S10 overflow + the custom app hash in
 `cmd2` + the custom app in `cmd4` + `cmd5`, without relying on the test-tool
 read. The stock recovery remains the fallback.
+
+### Combined custom update test
+
+The combined loader (S9 overflow + custom hash in `cmd2` + custom app in `cmd4`
++ `cmd5`) was run on the reference device. It wrote about three sectors and
+then the controller stopped acknowledging (`RETURN FAIL`); the loader reached
+its timeout and no `cmd5` was sent. The stock recovery loader restored the NFC
+(`37/37`, `mState=on`). The S9 exploit/test-tool path does not maintain the
+update write on the S10; the S10 bootloader is a different build and its
+`2F 24 04` read returns `FF`. The next options are a write-mode/toggle retry,
+the RAM-resident payload (`run_advanced`), an S10-specific exploit, or an
+external reader. The stock recovery is verified and remains the fallback.
