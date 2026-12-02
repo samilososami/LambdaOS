@@ -307,3 +307,41 @@ The combined update was retried with the normal stock write toggle
 write after the S9 exploit/test-tool sequence, independent of the toggle. The
 persistent custom flash needs an S10-specific exploit; the RAM payload or an
 external reader are the alternatives.
+
+### Ten-agent consolidation (2026-12-02)
+
+Ten read-only agents covered the app-side CVE and the S10 bootloader. The
+results correct two earlier readings:
+
+- **The S10 bootloader behaves like the S9 dump.** Replaying the public frames
+  in a Unicorn emulation of the S9 dump reproduces the S10 response stream
+  exactly; `01 00 00 00` is a normal ACK and `81 05 00 00` is verify status 5.
+  The oversized-hash overflow almost certainly fired on the S10; the framing is
+  unchanged. The reset path checks the `0x5AF00FA5` magic at `[0x2000]` plus a
+  strap bit, and the `0x164`/`0x172` redirect boots the app entry from
+  `[0x200C]` while skipping the magic check.
+- **`2F 24 04` is not a memory read.** It is NCI `GET_RFREG_VER` (OID `0x24`;
+  `0x04` is the payload length). The hidden command 6 belonged to S3FWRN5 and
+  is absent on S3NRN82; the S9 bootloader dump was made with the private
+  patched app, not with a bootloader command. There is no stock read path to
+  the S10 bootloader.
+- **The combined update failed by ordering.** A custom hash in `cmd2` fails
+  verification, so update mode is never entered and `cmd4` is rejected. The
+  working chain is: `cmd2` with the stock hash and signature block → `cmd4`
+  custom data → `cmd5` mismatch (status 6, **no rollback**) → overflow with
+  `LR=0x165` boots the app from flash. The stock recovery already proves the
+  `cmd2`/`cmd4` path with the S10 hash and signature.
+- **The pr0misc "RAM payload" is a flash image**, not code executed from RAM
+  (the SC000 does not execute from RAM per PTP/DEF CON); `2F 22` is RF
+  configuration. The path to a patched app is the decoy flash, not a RAM
+  upload.
+- **CVE-2023-36482 is DoS-only in practice.** Reachable unchecked copies land
+  in global RAM (CORE_SET_CONFIG stack array at `0x1216A` is a proven crash;
+  the RF/NDEF handler at `0x1FC58` and the NCI reassembly at `0x13A1E` are
+  candidates), faults hang in the bootloader HardFault loop, and persistence
+  would need the bootloader bypass anyway.
+
+Next gate: the decoy test (stock `cmd2` → custom `cmd4` → `cmd5` status 6 →
+overflow boots the custom app), with the proven stock recovery as the
+fallback. Reader-side nested/hardnested/darkside still requires a raw
+reader-mode primitive that would be original R&D on top of the patched app.

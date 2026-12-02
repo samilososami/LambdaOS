@@ -13,19 +13,16 @@ development deployment and physically verified behavior.
 - Operator `0.2.0-operator.4` includes bounded Wi-Fi capture, WPS and offline
   verification workflows with persistent receipts and thermal limits.
 - Lamb model work is preserved and paused; no fine-tuning has started.
-- NFC: the S3NRN82 bootloader accepted an oversized signature in a no-flash
-  probe on the reference SM-G973F; a custom firmware image based on the stock
-  firmware was statically validated. The stock app image was written with its
-  S10 hash/signature and the controller initialized (`mState=on`); the custom
-  firmware remains the next gate. A read-only S10 exploit probe did not obtain a
-  bootloader dump (`2F 24 04` returned `FF`); the combined custom update
-  stopped after about three sectors with both write toggles and the stock
-  recovery restored the controller. The RAM/test-tool path accepts tag
-  emulation data without a flash write; the persistent custom flash still
-  needs an S10-specific exploit (the S9 boot magic and read path do not apply),
-  and a reader/tag test is the next emulation gate. CVE-2023-36482 is a
-  low-severity DoS with no public exploit; the S10 app is older and the
-  app-side buffer is plausible, but code execution there is original R&D.
+- NFC: the S3NRN82 bootloader behaves like the public S9 dump (identical
+  framing; the oversized-hash overflow fired on the reference SM-G973F), and a
+  rebased custom app image was statically validated. The stock app image was
+  written with its S10 hash/signature and the controller initialized
+  (`mState=on`). The combined custom update failed by ordering; the working
+  chain is stock `cmd2` → custom `cmd4` → `cmd5` status 6 (no rollback) →
+  overflow boots the custom app. `2F 24` is RFREG version, not a bootloader
+  read. CVE-2023-36482 is a low-severity DoS, not a code-execution path. The
+  decoy test and an own read primitive are the next gates; reader-side nested
+  still needs original R&D.
 
 ## 1. Reproducible system foundation
 
