@@ -1,0 +1,163 @@
+diff --git a/nci/jni/NativeNfcTag.cpp b/nci/jni/NativeNfcTag.cpp
+index 3d00f9cb..fc6b95e3 100644
+--- a/nci/jni/NativeNfcTag.cpp
++++ b/nci/jni/NativeNfcTag.cpp
+@@ -564,7 +564,8 @@ static jint nativeNfcTag_doConnect(JNIEnv*, jobject, jint targetIdx) {
+   sCurrentConnectedTargetProtocol = natTag.mTechLibNfcTypes[i];
+   sCurrentConnectedTargetIdx = targetIdx;
+ 
+-  if (sCurrentConnectedTargetProtocol != NFC_PROTOCOL_ISO_DEP &&
++  if (sCurrentConnectedTargetType != TARGET_TYPE_MIFARE_CLASSIC &&
++      sCurrentConnectedTargetProtocol != NFC_PROTOCOL_ISO_DEP &&
+       sCurrentConnectedTargetProtocol != NFC_PROTOCOL_MIFARE &&
+       sCurrentConnectedTargetProtocol == sCurrentActivatedProtocl) {
+     LOG(DEBUG) << StringPrintf(
+@@ -583,6 +584,8 @@ static jint nativeNfcTag_doConnect(JNIEnv*, jobject, jint targetIdx) {
+       intfType = NFA_INTERFACE_FRAME;
+     }
+   } else if (sCurrentConnectedTargetType == TARGET_TYPE_MIFARE_CLASSIC) {
++    /* LambdaOS: the S3NRN82 activates Mifare Classic on the vendor MIFARE
++       interface (verified on device). */
+     intfType = NFA_INTERFACE_MIFARE;
+   } else {
+     intfType = NFA_INTERFACE_ISO_DEP;
+@@ -958,6 +961,32 @@ static jbyteArray nativeNfcTag_doTransceive(JNIEnv* e, jobject o,
+     if (targetLost) *targetLost = 0;  // success, tag is still present
+   }
+ 
++  // LambdaOS: translate Android's Mifare pseudo-commands into the vendor MFC
++  // requests the S3NRN82 executes (verified on device: 40 <sector> <flags>
++  // [key6] and 10 30 <block>).
++  uint8_t mfcBuf[32];
++  if (sCurrentConnectedTargetType == TARGET_TYPE_MIFARE_CLASSIC && bufLen >= 2) {
++    if ((buf[0] == 0x60 || buf[0] == 0x61) && bufLen >= 12) {
++      mfcBuf[0] = 0x40;
++      mfcBuf[1] = (uint8_t)(buf[1] >> 2); /* shortcut: 1K sector math (blk/4) */
++      mfcBuf[2] = (uint8_t)(buf[0] == 0x61 ? 0x90 : 0x10);
++      memcpy(mfcBuf + 3, buf + 6, 6);
++      buf = mfcBuf;
++      bufLen = 9;
++      LOG(DEBUG) << StringPrintf("%s: mfc auth -> 40 %02x %02x", __func__,
++                                 mfcBuf[1], mfcBuf[2]);
++    } else if ((buf[0] == 0x30 || buf[0] == 0xA0 || buf[0] == 0xC0 ||
++                buf[0] == 0xC1) &&
++               bufLen <= 20) {
++      mfcBuf[0] = 0x10;
++      memcpy(mfcBuf + 1, buf, bufLen);
++      buf = mfcBuf;
++      bufLen += 1;
++      LOG(DEBUG) << StringPrintf("%s: mfc raw -> 10 %02x", __func__,
++                                 mfcBuf[1]);
++    }
++  }
++
+   sSwitchBackTimer.kill();
+   ScopedLocalRef<jbyteArray> result(e, NULL);
+   do {
+@@ -1018,22 +1047,37 @@ static jbyteArray nativeNfcTag_doTransceive(JNIEnv* e, jobject o,
+       } else if (sCurrentConnectedTargetProtocol == NFC_PROTOCOL_MIFARE) {
+         uint32_t transDataLen = static_cast<uint32_t>(sRxDataBuffer.size());
+         uint8_t* transData = (uint8_t*)sRxDataBuffer.data();
+-        bool doReconnect = false;
+-
+-        doReconnect =
+-            ((transDataLen == 1) && (transData[0] != 0x00)) ? true : false;
+-
+-        if (doReconnect) {
+-          nativeNfcTag_doReconnect(e, o);
++        /* LambdaOS: decode the vendor MFC responses of the S3NRN82. */
++        if (transDataLen >= 2 && transData[0] == 0x40) {
++          if (transData[1] == 0x00) {
++            result.reset(e->NewByteArray(0)); /* auth ok: non-null empty */
++          } else {
++            LOG(DEBUG) << StringPrintf("%s: mfc auth failed status=%02x",
++                                       __func__, transData[1]);
++            /* A failed Mifare auth leaves the card needing a fresh
++               activation; reconnect before the next key is tried. */
++            nativeNfcTag_doReconnect(e, o);
++            /* leave result NULL so MifareClassic.authenticate() is false */
++          }
++        } else if (transDataLen >= 17 && transData[0] == 0x10) {
++          uint32_t dl = 16; /* 10 <16 data> <status> */
++          if (transDataLen < 18) dl = transDataLen - 1;
++          result.reset(e->NewByteArray(dl));
++          if (result.get() != NULL) {
++            e->SetByteArrayRegion(result.get(), 0, dl,
++                                  (const jbyte*)(transData + 1));
++          }
+         } else {
+-          if (transDataLen != 0) {
++          bool doReconnect =
++              ((transDataLen == 1) && (transData[0] != 0x00)) ? true : false;
++          if (doReconnect) {
++            nativeNfcTag_doReconnect(e, o);
++          } else if (transDataLen != 0) {
+             result.reset(e->NewByteArray(transDataLen));
+             if (result.get() != NULL) {
+               e->SetByteArrayRegion(result.get(), 0, transDataLen,
+                                     (const jbyte*)transData);
+-            } else
+-              LOG(ERROR) << StringPrintf(
+-                  "%s: Failed to allocate java byte array", __func__);
++            }
+           }
+         }
+       } else {
+@@ -1363,6 +1407,16 @@ static jboolean nativeNfcTag_doPresenceCheck(JNIEnv*, jobject) {
+     LOG(DEBUG) << StringPrintf("%s: tag already deactivated", __func__);
+     return JNI_FALSE;
+   }
++
++  /* LambdaOS: a Mifare Classic tag exposed through the T2T activation must not
++     be halted or probed with T2T commands. The presence check below sends
++     HLTA (0x50 0x00) for non NFC-Forum T2T tags, which stops the card from
++     answering the application's Mifare authentication. */
++  if (sCurrentConnectedTargetType == TARGET_TYPE_MIFARE_CLASSIC) {
++    LOG(DEBUG) << StringPrintf("%s: Mifare Classic, assume present", __func__);
++    return JNI_TRUE;
++  }
++
+   {
+     SyncEventGuard guard(sPresenceCheckEvent);
+     tNFA_RW_PRES_CHK_OPTION method =
+diff --git a/nci/jni/NfcTag.cpp b/nci/jni/NfcTag.cpp
+index 6261e76c..9b76800a 100755
+--- a/nci/jni/NfcTag.cpp
++++ b/nci/jni/NfcTag.cpp
+@@ -332,6 +332,18 @@ void NfcTag::discoverTechnologies(tNFA_ACTIVATED& activationData) {
+         }
+       }
+     }
++    /* LambdaOS: expose Mifare Classic as an extra technology without changing
++       the NCI protocol, so RF_DISCOVER_SELECT still uses the protocol reported
++       by the NFCC (T2T) and is accepted. */
++    if (rfDetail.rf_tech_param.param.pa.sel_rsp == 0x08 &&
++        mTechListTail < (MAX_NUM_TECHNOLOGY - 1)) {
++      mNumTechList++;
++      mTechHandles[mNumTechList] = rfDetail.rf_disc_id;
++      mTechLibNfcTypes[mNumTechList] = rfDetail.protocol;
++      memcpy(&(mTechParams[mNumTechList]), &(rfDetail.rf_tech_param),
++             sizeof(rfDetail.rf_tech_param));
++      mTechList[mNumTechList] = TARGET_TYPE_MIFARE_CLASSIC;
++    }
+   } else if (NFC_PROTOCOL_T3T == rfDetail.protocol) {
+     uint8_t xx = 0;
+ 
+@@ -389,13 +401,15 @@ void NfcTag::discoverTechnologies(tNFA_ACTIVATED& activationData) {
+       memcpy(&(mTechParams[mNumTechList]), &(rfDetail.rf_tech_param),
+              sizeof(rfDetail.rf_tech_param));
+     }
+-  } else if (NFC_PROTOCOL_T5T == rfDetail.protocol) {
++  } else if ((NFC_PROTOCOL_T5T == rfDetail.protocol) &&
++             (rfDetail.rf_tech_param.mode == NFC_DISCOVERY_TYPE_POLL_V)) {
+     // is TagTechnology.NFC_V by Java API
+     mTechList[mNumTechList] = TARGET_TYPE_V;
+   } else if (NFC_PROTOCOL_KOVIO == rfDetail.protocol) {
+     LOG(DEBUG) << StringPrintf("%s: Kovio", fn);
+     mTechList[mNumTechList] = TARGET_TYPE_KOVIO_BARCODE;
+-  } else if (NFC_PROTOCOL_MIFARE == rfDetail.protocol) {
++  } else if ((NFC_PROTOCOL_MIFARE == rfDetail.protocol) &&
++             (rfDetail.rf_tech_param.mode == NFC_DISCOVERY_TYPE_POLL_A)) {
+     LOG(DEBUG) << StringPrintf("%s: Mifare Classic", fn);
+     mTechList[mNumTechList] =
+         TARGET_TYPE_MIFARE_CLASSIC;  // is TagTechnology.MIFARE_CLASSIC by Java

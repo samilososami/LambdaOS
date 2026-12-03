@@ -1,0 +1,117 @@
+diff --git a/src/include/nfc_brcm_defs.h b/src/include/nfc_brcm_defs.h
+index 1cfdb64f..134b64d3 100755
+--- a/src/include/nfc_brcm_defs.h
++++ b/src/include/nfc_brcm_defs.h
+@@ -46,7 +46,7 @@
+ /**********************************************
+  * NCI Interface Types
+  **********************************************/
+-#define NCI_INTERFACE_VS_MIFARE NCI_PROTOCOL_MIFARE
++#define NCI_INTERFACE_VS_MIFARE 0x80
+ #define NCI_INTERFACE_VS_T2T_CE 0x82 /* for Card Emulation side */
+ 
+ #define NFC_SNOOZE_MODE_UART 0x01 /* Snooze mode for UART    */
+diff --git a/src/nfa/rw/nfa_rw_act.cc b/src/nfa/rw/nfa_rw_act.cc
+index bbb76626..7be7da22 100644
+--- a/src/nfa/rw/nfa_rw_act.cc
++++ b/src/nfa/rw/nfa_rw_act.cc
+@@ -1945,6 +1945,10 @@ void nfa_rw_presence_check(tNFA_RW_MSG* p_data) {
+       /* use sleep/wake for presence check */
+       unsupported = true;
+     }
++  } else if (NFC_PROTOCOL_MIFARE == protocol) {
++    /* LambdaOS: NCI 2.0 gives T5T the value 0x80 as well; keep the tag
++       alive and let the data path report real losses. */
++    status = NFC_STATUS_OK;
+   } else if (NFC_PROTOCOL_T5T == protocol) {
+     /* T5T/ISO 15693 */
+     status = RW_I93PresenceCheck();
+diff --git a/src/nfc/nfc/nfc_main.cc b/src/nfc/nfc/nfc_main.cc
+index 0d256db1..4b8bc450 100644
+--- a/src/nfc/nfc/nfc_main.cc
++++ b/src/nfc/nfc/nfc_main.cc
+@@ -64,7 +64,7 @@ extern void delete_stack_non_volatile_store(bool forceDelete);
+ tNFC_CB nfc_cb;
+ 
+ #if (NFC_RW_ONLY == FALSE)
+-#define NFC_NUM_INTERFACE_MAP 2
++#define NFC_NUM_INTERFACE_MAP 3
+ #else
+ #define NFC_NUM_INTERFACE_MAP 1
+ #endif
+@@ -79,6 +79,9 @@ static const tNCI_DISCOVER_MAPS nfc_interface_mapping[NFC_NUM_INTERFACE_MAP] = {
+     /* this can not be set here due to 2079xB0 NFCC issues */
+     {NCI_PROTOCOL_NFC_DEP, NCI_INTERFACE_MODE_POLL_N_LISTEN,
+      NCI_INTERFACE_NFC_DEP}
++    ,
++    /* Mifare Classic is reported natively by the controller (protocol 0x81);
++       no vendor discover-map entry is accepted by this NFCC. */
+ #endif
+ };
+ 
+diff --git a/src/nfc/nfc/nfc_ncif.cc b/src/nfc/nfc/nfc_ncif.cc
+index eaa4f1a9..1f27fed9 100644
+--- a/src/nfc/nfc/nfc_ncif.cc
++++ b/src/nfc/nfc/nfc_ncif.cc
+@@ -987,6 +987,7 @@ void nfc_ncif_proc_activate(uint8_t* p, uint8_t len) {
+   evt_data.activate.tx_bitrate = *p++;
+   evt_data.activate.rx_bitrate = *p++;
+   mode = evt_data.activate.rf_tech_param.mode;
++
+   len_act = *p++;
+   LOG(VERBOSE) << StringPrintf("nfc_ncif_proc_activate:%d %d, mode:0x%02x", len,
+                              len_act, mode);
+diff --git a/src/nfc/tags/rw_main.cc b/src/nfc/tags/rw_main.cc
+index 7efb40e6..33380fc9 100644
+--- a/src/nfc/tags/rw_main.cc
++++ b/src/nfc/tags/rw_main.cc
+@@ -23,6 +23,7 @@
+  *  (callback). On the transmit side, it manages the command transmission.
+  *
+  ******************************************************************************/
++#include <android/log.h>
+ #include <android-base/logging.h>
+ #include <android-base/stringprintf.h>
+ #include <log/log.h>
+@@ -254,6 +255,23 @@ tNFC_STATUS RW_SetActivatedTagType(tNFC_ACTIVATE_DEVT* p_activate_params,
+ #endif /* RW_STATS_INCLUDED */
+ 
+   rw_cb.p_cback = p_cback;
++  __android_log_print(ANDROID_LOG_ERROR, "LambdaOS",
++                      "rwsat proto=%d mode=%d sel=%d len=%d",
++                      p_activate_params->protocol,
++                      p_activate_params->rf_tech_param.mode,
++                      p_activate_params->rf_tech_param.param.pa.sel_rsp,
++                      p_activate_params->rf_tech_param.param.pa.nfcid1_len);
++  if (p_activate_params->protocol == NFC_PROTOCOL_MIFARE) {
++    rw_cb.tcb_type = RW_CB_TYPE_MIFARE;
++    status = rw_mfc_select(
++        p_activate_params->rf_tech_param.param.pa.sel_rsp,
++        p_activate_params->rf_tech_param.param.pa.nfcid1 +
++            p_activate_params->rf_tech_param.param.pa.nfcid1_len - 4);
++    __android_log_print(ANDROID_LOG_ERROR, "LambdaOS", "rwsat mfc select=%d",
++                        status);
++    if (status != NFC_STATUS_OK) rw_cb.p_cback = nullptr;
++    return status;
++  }
+   /* not a tag NFC_PROTOCOL_NFCIP1:   NFCDEP/LLCP - NFC-A or NFC-F */
+   if (NFC_PROTOCOL_T1T == p_activate_params->protocol) {
+     /* Type1Tag    - NFC-A */
+@@ -294,12 +312,17 @@ tNFC_STATUS RW_SetActivatedTagType(tNFC_ACTIVATE_DEVT* p_activate_params,
+     }
+   } else if (NFC_PROTOCOL_MIFARE == p_activate_params->protocol) {
+     /* Mifare Classic*/
++    __android_log_print(ANDROID_LOG_ERROR, "LambdaOS", "mfc branch mode=%d sel=%d uid_len=%d",
++                        p_activate_params->rf_tech_param.mode,
++                        p_activate_params->rf_tech_param.param.pa.sel_rsp,
++                        p_activate_params->rf_tech_param.param.pa.nfcid1_len);
+     if (p_activate_params->rf_tech_param.mode == NFC_DISCOVERY_TYPE_POLL_A) {
+       rw_cb.tcb_type = RW_CB_TYPE_MIFARE;
+       status = rw_mfc_select(
+           p_activate_params->rf_tech_param.param.pa.sel_rsp,
+           p_activate_params->rf_tech_param.param.pa.nfcid1 +
+               p_activate_params->rf_tech_param.param.pa.nfcid1_len - 4);
++      __android_log_print(ANDROID_LOG_ERROR, "LambdaOS", "mfc select status=%d", status);
+     }
+   } else if ((NFC_PROTOCOL_UNKNOWN == p_activate_params->protocol) &&
+              (p_activate_params->rf_tech_param.mode ==
