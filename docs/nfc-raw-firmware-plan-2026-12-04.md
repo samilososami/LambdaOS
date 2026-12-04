@@ -757,3 +757,122 @@ lector externo (Proxmark3/ACR122U), y esta tarjeta además no sigue el LFSR.
 Artefactos en `exploit/exp-claude/` (handlers, `ds_driver*.py`, `challenge.c`,
 logs s19-s27). Móvil restaurado: stock, MIFARE (`check sum 0xF37D`), montajes
 fuera, Enforcing, `mState=on`.
+
+## Update 18: segunda tarjeta (e1 8b 9f 34) — PRNG clásico, pero sin clave conocida
+
+Tarjeta de casa nº1: UID `e1 8b 9f 34`, MIFARE Classic 1K (SAK 08).
+
+**Nonces (leídos del bloque RF 0x40020000 +0x64 tras cada auth vendor):**
+`86d033c0`, `ed49e4f0`, `af4ea4f6`, `5f17d9b8`.
+`prngscan` (escaneo completo 2^32): distancias 3882, 62038 y 141, consistentes
+módulo 65535 entre pares. **La tarjeta sigue el LFSR clásico de MIFARE** — al
+contrario que la `eb cc 66 65`. Por tanto `nested` aplica y `hardnested` es
+viable.
+
+**Dictionary (clave A) en esta tarjeta:** ninguna de las 101 claves abrió los
+sectores 0-8 ni 13-15 (1.191 auths, todas `40 03`). Sectores 9-12 sin probar
+(desincronización del canal en dos intentos). Clave B sin probar (el vendor
+auth la soporta con el byte 0x90 en vez de 0x10).
+
+**Qué falta para el nested:** una clave conocida en al menos un sector. Sin
+ella no hay arranque del protocolo; el dictionary de clave A no la dio.
+Siguiente pasada: clave B en todos los sectores y clave A en 9-12.
+
+Artefactos: `exploit/exp-claude/` (s29-s37, scripts de parseo y `prngscan`).
+Móvil restaurado: stock, MIFARE (`check sum 0xF37D`), montajes fuera,
+Enforcing, `mState=on`.
+
+## Update 19: nested también necesita paridad — bloqueado por el mismo límite
+
+Codex analizó el fuente de mfoc (`mfoc-src/src/`). El nested real hace:
+
+1. auth completa del sector con clave conocida (sesión Crypto1 abierta),
+2. **comando de auth cifrado para el sector objetivo bajo esa sesión, con
+   paridad arbitraria** (`nfc_initiator_transceive_bits(...,
+   NP_HANDLE_PARITY = false)`),
+3. captura del `NtEnc` y sus 3 primeros bits de paridad,
+4. `lfsr_recovery32(Ks1 = NtEnc ^ NtProbe, ...)` para cada distancia de PRNG.
+
+El front-end de nuestro controlador **no sirve el descriptor de 9 bits/paridad
+en modo reader** (lo mismo que bloqueó darkside), así que el paso 2 no es
+reproducible: las capturas con auth plana (nr_enc/ar_enc/at_enc + nt) no
+contienen los bits de keystream que necesita `lfsr_recovery32`. Hardnested usa
+la misma primitiva. Conclusión: **nested/hardnested/darkside requieren lector
+externo; el móvil no puede hacerlos**. Los ataques que sí quedan en el móvil:
+dictionary (auth plana), lectura con claves conocidas, captura + mfkey32 de
+claves de lector y, a futuro, emulación.
+
+Además, la clave aportada por el usuario (`9F AE C3 B4 F7 2D`, A del sector 1)
+**no verifica** en la tarjeta `e1 8b 9f 34` ni como A ni como B (`40 03` en
+ambas). Puede ser de otra tarjeta, otro sector o un typo. Las variantes
+(byte-reverse, sector 0) no llegaron a probarse por wedges de sesión.
+
+Móvil restaurado: stock, MIFARE (`check sum 0xF37D`), montajes fuera,
+Enforcing, `mState=on`.
+
+## Update 20: clave del sector 0 verificada; matriz de descriptores agotada
+
+**Clave correcta:** `9F AE C3 B4 F7 2D` es **key A del sector 0** y verifica
+(`auth 0` -> `40 00`). Bloque 0 leído: UID `e1 8b 9f 34`, BCC `c1`, SAK `08`,
+ATQA `04 00`, fabricante `04 f8 b8 42 04 f9 85 98`. No se reutiliza: como A en
+1-15 y como B en 0-15 todas fallan (`40 03`). Sólo el sector 0 es legible.
+
+**Matriz de descriptores (handler `magic_sel.bin`, 10 variantes):**
+`0x80F09`, `0x80F09`+bit14, `0x80F09`+bit14+9-bit, `0x10004`, `0x80021`,
+`0x80041`+`buffer[0]|=2`, `0x4`, `0x80009`, `0x80F09`+`0x4002000C`, y la
+combinación con 9 bits. Cada variante precedida de `deact`+`sel` y auth del
+sector 0. **10/10 auth OK, 10/10 semillas OK, 20/20 lecturas de RX idénticas
+al bloque 1 (`00 ... b1`): ninguna reacción de la tarjeta, ni un NAK.**
+
+Mapa corregido de ramas de `0x9A64` (config en `0x2000031C`): bit8 ->
+`0x80F09` (con bit19), `0x80001` especial (bit15), `0x80021`/`0x80040|r5`
+(bit21), `0x80001|r5` (bit17); bit8 claro -> `0x10004`/`0x4` (bits 11:10, bit15,
+bit0), o bits 27/28/29 de `0x40020008` vía `0xB41A/B426/B432`. **Ninguna rama
+escribe `0x40020004` bit14 ni `0x4002000C`**: los descriptores son codificación
+de comandos, no modos raw.
+
+**Conclusión:** el TX con paridad del caller no existe en reader en este
+front-end (sólo en listen/emulación). Nested, hardnested y darkside quedan
+bloqueados por el controlador. Queda por probar (largo plazo) la ruta
+NFCEE/APDU como transporte alternativo y los envíos stock desde contexto raw.
+
+Móvil restaurado: stock, MIFARE (`check sum 0xF37D`), montajes fuera,
+Enforcing, `mState=on`.
+
+## Update 21: ROTO — el auth del vendor stock ES el primitivo del nested
+
+Hallazgo clave (Codex, verificado en dispositivo):
+
+1. **El motor Crypto1 del controlador sigue armado dentro de la sesión y cifra
+   el TX.** No hace falta control de paridad: la calcula el hardware sobre el
+   cifrado, que es lo correcto.
+2. **`auth <sector> <clave>` dentro de una sesión viva se transmite cifrado
+   bajo la sesión actual.** La tarjeta responde con su **nonce cifrado
+   (NtEnc)**, legible en crudo en `0x40020064`. El controlador luego lo
+   descifra con la clave *suministrada* (fórmula mfkey) y continúa la auth con
+   Nr = 0xFFFFFFFF.
+3. **Prueba completa con clave conocida:** sector 0, clave
+   `9F AE C3 B4 F7 2D`. Primera auth -> nt base `0xAF73AC82`. Re-auth del
+   mismo sector -> `0x64 = 0x9660ED3F`. El modelo nested
+   `C = Nt2 ^ crypto1_word(crypto1_init(K), uid ^ Nt2, 0)` barrido sobre los
+   sucesores del PRNG da **un único** candidato (`d=26324`,
+   `Nt2=0xDD034F5B`, `ks=0x4B63A264`); `lfsr_recovery32` + rollback
+   recuperaron exactamente `[clave-privada]`. La cadena entera funciona sobre el
+   controlador stock.
+4. **Sector desconocido:** con NtEnc de un sector objetivo, `lfsr_recovery32`
+   deja ~60.000 claves candidatas (32 bits de keystream, ambigüedad de 16
+   bits). mfoc las reduce con los bits de paridad de la respuesta, que **no
+   hemos localizado** en el bloque RF; y el nonce de la segunda auth es
+   determinista (congelado), así que no hay muestras independientes. Vía
+   práctica: probar los ~60k candidatos contra la tarjeta (auth en el
+   dispositivo) — factible por lotes y reanudable.
+
+Descartado definitivamente en esta pasada: `0x9CBE` no calcula paridad ni CRC
+(es envío ISO-DEP de dos segmentos), `0xA080`/`0xA16E` no son entradas de
+envío, y el stock no referencia nunca `0x40020004` salvo en la máquina de
+estados de activación RF. `0x9D9A` es el envío de bits para anticolisión
+(7/4 bits), no empaquetado de paridad.
+
+Artefactos: `exploit/exp-codex2/` (s1-s12, `c1.py`, `nested_scan.c`,
+`knownkey_scan.c`, `nested_recover.c`). Móvil restaurado: stock, MIFARE
+(`check sum 0xF37D`), montajes fuera, Enforcing, `mState=on`.
