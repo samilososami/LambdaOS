@@ -131,3 +131,29 @@ equally expensive.
 a LambdaCoil payload that runs the candidate loop inside the controller
 (calling the internal auth and session-reset paths directly, without an NCI
 round trip per candidate). That is the next project.
+
+## Firmware-loop feasibility (LambdaCoil) — closed negative
+
+Aim: run the candidate loop inside the controller to bypass the ~80–120 ms
+discovery cycle.
+
+- The auth is **asynchronous**: the vendor dispatcher sends and returns, and
+  the `40 00`/`40 03` result arrives later from the RF task. A blocking
+  "authenticate and check" loop deadlocks the task that completes the auth
+  (measured: the parser task blocks, no response).
+- **No crypto-engine-only reset exists** in memory-mapped state. Engine words
+  `0x50021084/88/8C/90` are byte-identical before and after a failed auth; the
+  only visible difference is the session context at `0x20001640`
+  (key/nonce), and rewriting it does not restore authentication. The poisoned
+  state is the internal Crypto1 LFSR, which is not exposed anywhere readable
+  or writable.
+- `0xA02E` does reset the engine, but only as part of a full RF teardown:
+  its zero-writes alone leave the controller unresponsive, and it clears the
+  RF enable (`0x40020040` bit 16), so the card activation is lost. The stock
+  recovery remains the full deactivate + discovery.
+
+Verdict: an in-firmware loop cannot beat the host-side ~6–8 candidates/s with
+the current payload budget. Remaining theoretical paths require deeper
+firmware work: calling a hardware LFSR-reset primitive that `0xA02E` triggers
+as a side effect, or integrating a non-blocking candidate state machine into
+the RF task (beyond the 292-byte payload; needs RAM-resident code).
