@@ -180,3 +180,32 @@ Reviewed the public S3NRN82 research repository and our own docs:
 
 **Net**: the fastest practical path for an unknown sector remains the
 known-key candidate scan (~3 h unattended) or an external reader.
+
+## Engine-reset hunt — closed negative
+
+`0xA02E` was dissected instruction by instruction: it is the **whole RF/modem
+shutdown** (NVIC IRQ14/15 disable, modem config `0x50021084/88/8C/90 = 0`,
+`0x50030000` clock bits, RF register clears, event clears), not a crypto-state
+reset. The `0x500210xx` words are modem configuration; zeroing them alone
+wedges the controller.
+
+On-device evidence:
+
+- Zeroing the RAM auth-state byte, clearing status bits, and rewriting the key
+  register (word writes, verified readback `9FAEC3B4F72D`) does **not** restart
+  the exchange: the dispatcher runs, the send is attempted, but the
+  front-end keeps the failed session and the key register stays unchanged.
+- `0x40020084/88` hold hardware session state and are read-only.
+- The card itself stays out of READY: a raw WUPA is answered but anticollision
+  (`93 20`) is NAKed and SELECT gets no SAK — only a field drop resets it.
+
+Conclusion: the MIFARE auth session state is coupled to the RF front-end/modem
+and is cleared **only** by the RF teardown + restart (`deact + poll + act`),
+which is exactly the measured 6–7.5 auth/s ceiling. No subset of CPU-visible
+register writes reproduces it.
+
+One idea remains untested: a field-only toggle (`0x40020094 = 0`) followed by
+raw REQA/anticollision/SELECT and a new auth. It needs a word-write command and
+a raw-TX command in the same handler, which does not fit the 240-byte
+executable window; it would require a firmware build with a larger executable
+window, which earlier experiments did not achieve.
