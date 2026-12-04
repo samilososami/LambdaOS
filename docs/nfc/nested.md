@@ -209,3 +209,8 @@ raw REQA/anticollision/SELECT and a new auth. It needs a word-write command and
 a raw-TX command in the same handler, which does not fit the 240-byte
 executable window; it would require a firmware build with a larger executable
 window, which earlier experiments did not achieve.
+
+**Correction (2026-12-05)**: the "240-byte executable window" note above was
+an address-convention error (CPU address = file offset + 0x2000); the whole FF
+gap is executable (3,992 bytes). The nested-speed conclusion is unaffected:
+the reset bottleneck is in the RF modem, not in code space.

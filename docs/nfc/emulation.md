@@ -51,3 +51,33 @@ one is an illegal `BLX` on Cortex-M0), and several firmware calls it makes
 - [ ] Port to Cortex-M0 at `0x23068` and boot it
 - [ ] Validate card emulation against a reader
 - [ ] Integrate mfkey32 end to end
+
+## Breakthrough: the address convention and the real code space
+
+**CPU/linked address = file offset + 0x2000.** The app image is written at
+flash `0x2000 + offset` and executes there; relative branches are invariant,
+which is why the BL patch at file `0xfbe0` lands on the handler at file
+`0x23068` = CPU `0x25068`. Every earlier "executable window ends at 0x23158"
+result was a BLX to a **file** address — landing in unrelated flash and
+HardFaulting the chip.
+
+Verified on device:
+
+- Stubs at CPU `0x25158`, `0x25180`, `0x251c0`, `0x25200`, `0x25400`,
+  `0x25800`, `0x25c00`, `0x25ff0` (the whole FF gap, `0x25068`–`0x25fff`,
+  3,992 bytes) all executed and returned.
+- RAM execution works: a 12-byte stub at `0x20002800` ran and returned. The
+  earlier RAM crashes were stack corruption — the app's initial SP is
+  `0x20003000`, so code must stay below it; the app's RAM literals stop at
+  `0x20001e40`.
+- The RF interrupt dispatch uses a **RAM table** at `0x20000000`: IRQ14 slot
+  `0x20000038 = 0x9ae5`, IRQ15 slot `0x2000003c = 0x90f7` (both RF-code
+  pointers). Patching these two words at session start hooks the RF
+  interrupts without touching flash.
+
+Port plan: link the emulation at CPU `0x25068` (3,788-byte payload fits the
+3,992-byte gap), TagState at `0x20002000` (1,160 bytes; 2,936 bytes of stack
+margin), card image written into `tagHeader` by the host, IRQ14/15 hooked via
+the two RAM words chaining the stock handlers, and the UID fields fixed to the
+standard block-0 layout ([0..3] UID, [4] BCC, [5] SAK, [6..7] ATQA) instead of
+the research 3-byte-prefix assumption.
