@@ -1,0 +1,53 @@
+# Card emulation — status and plan
+
+## Goal
+
+Make the phone present itself as a MIFARE Classic card so a real reader
+authenticates against it. That is what turns mfkey32 into a field technique:
+capture the reader's challenge, recover the reader's key offline.
+
+## What exists
+
+A third-party research payload (kept in the private research tree, not redistributed here) implements:
+
+- full MIFARE Classic 1K card emulation (ATQA/SAK, anticollision, READ,
+  WRITE, HALT) driven by a `TagState` structure in RAM
+  (`0x20002000`: card image, crypto state, response buffers),
+- Crypto1 in C (`cryptoInit`, `cryptoGetBit/Byte/Word`, filter `0xEC57E80A`,
+  polynomials `0x29CE5C`/`0x870804`),
+- explicit parity generation for every transmitted byte, using the
+  controller's parity controller (`0x40020004` bit 14) and 9-bit packing,
+- a sniffer buffer and a `0x2f 24` vendor command family to read it.
+
+The research image is built on **the same stock app** as this phone
+(`sec_s3nrn82_firmware.bin[300:]` is byte-identical to `s10_app.bin`), so the
+code targets this exact controller.
+
+## Why it does not boot yet
+
+The payload is injected at `0x229B4`, which overlaps 1,716 bytes of live app
+data; with every research hook reverted, the image still does not answer NCI
+after the smash. The researcher's build also encodes its hooks for an address
+space where the app runs at `0xFFC00000` (its `bl` targets are 0xFFC0xxxx and
+one is an illegal `BLX` on Cortex-M0), and several firmware calls it makes
+(`0x2225`, `0x8EB1`) are not function entries in this app.
+
+## Plan
+
+1. Recompile `functions.c` for Cortex-M0 and link it into the real free gap
+   `0x23068`–`0x23FFF` (3,988 bytes fit in 3,992).
+2. Re-point the six hooks with correct BLs
+   (`overrideStartup`, `potentialMemorySetup`, `overrideVersionNumber`,
+   `getArbitraryMemory`, `handleNfcRequest`, `overrideMainNfcInterrupt`).
+3. Remap the firmware calls the payload makes to this app's real functions.
+4. Validate emulation with a reader (or a second phone acting as reader) and
+   then connect it to mfkey32.
+
+## Roadmap
+
+- [x] Identify the research payload and its structure
+- [x] Map every hook site to its payload function
+- [x] Prove the payload placement at `0x229B4` breaks boot
+- [ ] Port to Cortex-M0 at `0x23068` and boot it
+- [ ] Validate card emulation against a reader
+- [ ] Integrate mfkey32 end to end
