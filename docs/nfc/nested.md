@@ -104,3 +104,30 @@ equally expensive.
 - [ ] Locate the RX parity bits
 - [ ] Run the 61,627-candidate scan (3–4 h) when unattended time is available
 - [ ] Wrap the attack as a Lambda Operator operation with progress/resume
+
+## Second optimisation round (measured, all negative)
+
+- **Reset matrix**: only `RF_DEACTIVATE type 0 + poll + completed discovery`
+  resets the Crypto1 session. Every cheaper variant (select-only, deactivate
+  only, type 2/3, vendor re-init, delays, frequency sweep) either fails to
+  reset or times out. The select-only path is fast (73.5 auth/s) precisely
+  because it does **not** reset the session — every auth, including the true
+  key, returns `40 03`. Practical ceiling: ~8/s unreliable, ~6/s reliable.
+- **RX parity hunt**: wide dumps of `0x40020080`, the full TX buffer, the full
+  RX buffer, `0x40020300`–`0x40020500` and the NCI RAM buffers show plaintext
+  data and no parity array; a search for the expected 18 parity bits at every
+  bit position found zero hits. Reader-mode parity is consumed inside the
+  front-end and is not memory-mapped.
+- **Parity would not help anyway**: with the nonce known, all 61,627
+  candidates share the same 32 keystream bits; mfoc's `valid_nonce` filter
+  operates on nonce candidates, not on the states inside one keystream word.
+- **Finer oracle**: none. Only `40 00` / `40 03` / no-response exist.
+- **Cross-sector nonce**: strengthened — a block-3 auth under the sector-0
+  session yields the same ciphertext at the same keystream offset, so the
+  second-auth nonce does not depend on the block either.
+
+**Conclusion**: the internal attack is bounded by the RF discovery cycle
+(~80–120 ms). A genuinely fast on-device attack needs firmware-level control:
+a LambdaCoil payload that runs the candidate loop inside the controller
+(calling the internal auth and session-reset paths directly, without an NCI
+round trip per candidate). That is the next project.
