@@ -157,3 +157,26 @@ the current payload budget. Remaining theoretical paths require deeper
 firmware work: calling a hardware LFSR-reset primitive that `0xA02E` triggers
 as a side effect, or integrating a non-blocking candidate state machine into
 the RF task (beyond the 292-byte payload; needs RAM-resident code).
+
+## External material review (Iskuri / Pen Test Partners repo)
+
+Reviewed the public S3NRN82 research repository and our own docs:
+
+- **No new lever** for the session reset, the RX parity, a second sample or a
+  cheaper nested formulation. Their parity work is TX-side for card
+  emulation; their reader-mode validation patches are pass/fail checks, not a
+  parity buffer.
+- **Transferable asset**: the proven interrupt-hook architecture — two adjacent
+  32-bit entries in the firmware callback table (file offsets `0x2275C` /
+  `0x22760` in their build) are replaced by handlers that call the stock IRQ
+  (`0x9E73`, `0x8EB1`) and then run a non-blocking state machine. This is the
+  correct pattern for a LambdaCoil candidate loop, because it runs in the RF
+  event context instead of deadlocking the task that services TX-done.
+- It does not raise the ceiling by itself: the reset between auth attempts
+  still needs the stock deactivate + discovery (~80–120 ms).
+- Their firmware is a different build from ours (`sha256 fa3ba589…` vs
+  `dbd046e0…`); their addresses (`0x177xx`, `0x8EB1`, `0x9E73`) do not map
+  onto our app, as documented in [emulation.md](emulation.md).
+
+**Net**: the fastest practical path for an unknown sector remains the
+known-key candidate scan (~3 h unattended) or an external reader.
