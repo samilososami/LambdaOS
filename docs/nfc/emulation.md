@@ -81,3 +81,36 @@ margin), card image written into `tagHeader` by the host, IRQ14/15 hooked via
 the two RAM words chaining the stock handlers, and the UID fields fixed to the
 standard block-0 layout ([0..3] UID, [4] BCC, [5] SAK, [6..7] ATQA) instead of
 the research 3-byte-prefix assumption.
+
+## Port milestone (2026-12-05): the emulation boots and the card protocol runs
+
+The research emulation was ported to Cortex-M0 and linked at CPU `0x25068`
+(1,992 bytes, inside the 3,992-byte gap). Handler commands: `05` read RAM,
+`06` write RAM, `0B` feed a frame to `handleNfcRequest`, `0C` arm the
+emulation (zero `TagState`, load UID/ATQA/SAK into the RF registers).
+
+Boot test: the session comes up, the card image is written into
+`tagHeader` (`0x20002070` reads `DE AD BE EF 22 08 04 00 4C 41 4D 42 44 41 4F 53`,
+i.e. UID + "LAMBDAOS"), and every NCI command is answered.
+
+State machine, driven from the host one frame at a time:
+
+| frame | response | state |
+|---|---|---|
+| WUPA `52` / REQA `26` | `04 00` (ATQA) | — |
+| anticollision `93 20` | `DE AD BE EF 22` (UID + BCC) | — |
+| SELECT `93 70 …` | `08 B6 DD` (SAK + CRC) | — |
+| AUTH `60 00` + key | `01 02 03 04` (nonce) | `AwaitingAuth` |
+| auth continuation | encrypted reply | `Selected`, KeyA |
+
+**IRQ hooks**: the subroutine-style hook crashes (the stock handler runs with
+a shifted exception frame). The working design is a **tail-call**: run the
+state machine first, then `bx` the stock handler with the pristine stack.
+Verified surviving real RF interrupts.
+
+**What is missing for over-the-air emulation**: the RF front-end must be in
+**listen mode** with the stock reader stopped; the stock firmware is in reader
+mode and shares the front-end. An NCI `RF_DEACTIVATE` wedges the transport,
+so the listen-mode setup path is the next problem. Also pending: a real
+nonce PRNG instead of the research fixed `01 02 03 04`, and calibration of
+the SAK RF register.
