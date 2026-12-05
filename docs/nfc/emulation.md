@@ -114,3 +114,27 @@ mode and shares the front-end. An NCI `RF_DEACTIVATE` wedges the transport,
 so the listen-mode setup path is the next problem. Also pending: a real
 nonce PRNG instead of the research fixed `01 02 03 04`, and calibration of
 the SAK RF register.
+
+## Over-the-air milestone (2026-12-05): visible and dumpable
+
+The listen-mode path now works end to end on the device: the emulated target
+answers the air interface and a Flipper Zero reads it through its NFC CLI
+(`scanner`, `dump`). Identity presented: UID `DE AD BE EF`, ATQA `00 04`,
+SAK `09` (ISO 14443-3A level; the CLI dump does not perform MIFARE sector
+reads).
+
+Three implementation bugs were found and fixed getting there:
+
+- the arm command and the memory-setup hook hardcoded the stock research
+  values `0x44000000` / `0x00040988` (an Ultralight ATQA `00 44`); the
+  research firmware actually computes `0x04000000` (ATQA `00 04`) and
+  `0x00040900 | SAK`;
+- the 8-byte copy of the standard block-0 tag header wrote BCC/SAK/ATQA into
+  `0x38`; for a 4-byte UID the stock setup leaves `0x38 = 0` (the front-end
+  computes the BCC);
+- byte-wise writes to the UID register `0x34` did not latch: the stock setup
+  stores a 32-bit word. With word stores the register reads back, and
+  transmits, `DE AD BE EF`.
+
+Remaining: the Flipper app read (MIFARE authentication and sector dump with
+the emulated default key) and a final check of repeated activations.
