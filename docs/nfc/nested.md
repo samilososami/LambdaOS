@@ -103,7 +103,8 @@ equally expensive.
 - [ ] Find a cheap session reset (or an equivalent fast re-arm)
 - [ ] Locate the RX parity bits
 - [x] Run the 61,627-candidate scan — completed 2026-12-05, negative (see below)
-- [ ] Cross-sector known-key control (decisive for the encryption model)
+- [x] Cross-sector oracle check — the vendor re-keys; the oracle accepts a correct target key (2026-12-05)
+- [ ] Verify the sector-1 second-auth nonce / candidate-list membership with the true sector-1 key
 - [ ] Wrap the attack as a Lambda Operator operation with progress/resume
 
 ## Second optimisation round (measured, all negative)
@@ -251,3 +252,33 @@ vendor reports success, the oracle works across sectors and the negative means
 the candidate set did not contain the true key (wrong nonce/model for the
 capture). If it reports failure, the nested path cannot act as a key oracle
 across sectors as implemented.
+
+## Vendor re-key correction (2026-12-05)
+
+Direct measurement in a healthy session with the vendor authentication path
+shows that the controller **re-keys its Crypto1 engine from the key supplied
+in the second authentication**: after a successful canary authentication with
+the known key, an authentication to the target sector with a different supplied
+key changes the engine's key register to that supplied key and transmits the
+exchange. A correct target key therefore follows the normal `40 00` success
+path. The earlier "engine stays latched to the session key" reading came from a
+poisoned session after a failed first authentication and does not hold for a
+healthy session.
+
+Two consequences:
+
+- The candidate oracle used in the scan (canary authentication, then a nested
+  authentication of the target sector) is sound and can accept a correct target
+  key that differs from the session key.
+- The encrypted nonce is a function of the **target sector's** key: the
+  sector-1 capture value was reproduced exactly in a different session, with a
+  different first nonce and a different supplied key. The target-key
+  interpretation of the equation is therefore the correct one.
+
+The remaining suspect for the negative scan is the assumed second-auth
+nonce (`0xDD034F5B`) in the candidate generation. The nonce is a fixed value
+(the same encrypted nonce appears across sessions with different first
+nonces), but its value for the sector-1 capture is only verified for the
+sector-0 control. With the true sector-1 key available, membership in the
+candidate list can be checked directly, and a mismatch identifies the true
+nonce.
