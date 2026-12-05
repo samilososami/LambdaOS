@@ -102,7 +102,8 @@ equally expensive.
 - [x] Prove the nonce cannot be advanced
 - [ ] Find a cheap session reset (or an equivalent fast re-arm)
 - [ ] Locate the RX parity bits
-- [ ] Run the 61,627-candidate scan (3–4 h) when unattended time is available
+- [x] Run the 61,627-candidate scan — completed 2026-12-05, negative (see below)
+- [ ] Cross-sector known-key control (decisive for the encryption model)
 - [ ] Wrap the attack as a Lambda Operator operation with progress/resume
 
 ## Second optimisation round (measured, all negative)
@@ -214,3 +215,39 @@ window, which earlier experiments did not achieve.
 an address-convention error (CPU address = file offset + 0x2000); the whole FF
 gap is executable (3,992 bytes). The nested-speed conclusion is unaffected:
 the reset bottleneck is in the RF modem, not in code space.
+
+## Full candidate scan: completed, negative (2026-12-05)
+
+The complete sector-1 scan ran overnight: 61,627 candidates in the main pass
+plus 1,341 skipped candidates retested in a second pass, ~3 h wall clock,
+15 batch retries after wedges, no `FOUND` record and no block read triggered.
+The device was restored afterwards (stock firmware, MIFARE legacy mode,
+Enforcing, NFC service up).
+
+Post-run verification: the same binary and code path recover a known key in a
+same-sector control (canary authentication with the known key, then a nested
+authentication of the same sector), with the correct block read back. The
+oracle and the `40 00` success criterion therefore work.
+
+Two caveats come out of this run:
+
+- The candidate set was generated with the second-authentication nonce assumed
+  frozen at `0xDD034F5B`. That value was only validated in the same-sector
+  control, where the session key and the target key are the same key.
+- The equation `C = Nt2 ^ crypto1_word(crypto1_init(K), uid ^ Nt2, 0)` does
+  not distinguish whether `K` is the session key or the target key, because
+  the only end-to-end validation used the same key for both.
+
+A local consistency check: the sector-0 candidate list (same-sector control)
+contains the known key, while the sector-1 and sector-2 lists do not contain
+the session key. Under the session-key interpretation with the frozen nonce,
+they would have to. That favours the target-key interpretation but does not
+prove it, because the frozen-nonce assumption itself is unverified for those
+captures.
+
+Decisive control (next): session on the known sector, then a nested
+authentication to a different sector with that sector's correct key. If the
+vendor reports success, the oracle works across sectors and the negative means
+the candidate set did not contain the true key (wrong nonce/model for the
+capture). If it reports failure, the nested path cannot act as a key oracle
+across sectors as implemented.
