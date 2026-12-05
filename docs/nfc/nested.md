@@ -104,7 +104,7 @@ equally expensive.
 - [ ] Locate the RX parity bits
 - [x] Run the 61,627-candidate scan — completed 2026-12-05, negative (see below)
 - [x] Cross-sector oracle check — the vendor re-keys; the oracle accepts a correct target key (2026-12-05)
-- [ ] Verify the sector-1 second-auth nonce / candidate-list membership with the true sector-1 key
+- [x] Verify the sector-1 second-auth nonce / candidate-list membership — the nonce is sector-specific; the corrected list contains the owner's key and the on-device scan accepts it (2026-12-05)
 - [ ] Wrap the attack as a Lambda Operator operation with progress/resume
 
 ## Second optimisation round (measured, all negative)
@@ -282,3 +282,50 @@ nonces), but its value for the sector-1 capture is only verified for the
 sector-0 control. With the true sector-1 key available, membership in the
 candidate list can be checked directly, and a mismatch identifies the true
 nonce.
+
+## Sector-1 nonce: root cause of the negative scan (2026-12-05)
+
+The owner supplied the sector-1 key from their own card dump (not reproduced
+here). Three checks closed the investigation:
+
+- **Membership**: the key is absent from the 61,627-candidate list, and that
+  list had been generated with the second-auth nonce measured on sector 0
+  (`0xDD034F5B`).
+- **Nonce derivation**: scanning the PRNG cycle with the true sector-1 key
+  for an `x` satisfying `x ^ crypto1_word(crypto1_init(K), uid ^ x) = C`
+  returns exactly one candidate, `x = 0x33EE088F`, identical from three
+  different sessions (first-auth nonces `0xE8580807`, `0x3ACF6A73` and
+  `0x3A072DB0`). The same scan with the session key on the same ciphertext
+  returns nothing, and the true sector-1 key returns nothing on sector 2's
+  capture.
+- **Validation**: regenerating the candidate list with `0x33EE088F` gives
+  79,760 candidates that do contain the true key. The recovery chain landing
+  exactly on a 48-bit key it was never given is an independent confirmation
+  of the nonce. The on-device scan — the same binary, oracle and `40 00`
+  criterion as the full run — reports `FOUND` for that key in 57 ms and reads
+  the block.
+
+Root cause: the second-auth nonce is **specific to the target sector**, not
+the frozen sector-0 value the first list assumed. The oracle, the equation
+and the recovery chain were correct.
+
+## What blocks an unknown sector now
+
+On this card the second-auth nonce is neither observable nor derivable
+without the target key:
+
+- the RX buffer (`0x40020200`) holds the 4 ciphertext bytes, not the nonce;
+- the firmware's session context (`0x20001640`) stores the supplied key, the
+  UID, the reader nonce and the same ciphertext — the firmware never learns
+  the plaintext nonce either;
+- the ciphertext depends only on the target sector's key and the nonce
+  (`C = nt2 ^ crypto1_word(crypto1_init(K), uid ^ nt2)`), independent of the
+  session path, the supplied key and the first-auth nonce (verified: a
+  session opened on sector 1 yields the same sector-1 ciphertext).
+
+So the internal nested pipeline is complete and validated once the target
+sector's nonce is known, but the nonce requires the key and the key requires
+the nonce. Two ways forward: check whether this clone's per-sector nonce is a
+constant of the card model (build a sector-to-nonce table from cards whose
+keys are known, then test it against a second card of the same model), or use
+an external reader for blind nested.
