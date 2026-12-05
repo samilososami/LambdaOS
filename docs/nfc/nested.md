@@ -329,3 +329,14 @@ the nonce. Two ways forward: check whether this clone's per-sector nonce is a
 constant of the card model (build a sector-to-nonce table from cards whose
 keys are known, then test it against a second card of the same model), or use
 an external reader for blind nested.
+
+## Model-constancy test: negative (2026-12-05)
+
+The obvious hope was that the per-sector nonce is a constant of the clone
+model, which would allow a sector-to-nonce table. Tested against a second
+card of the collection (sector-1 key known): its sector-1 ciphertext is
+different, does not correspond to the first card's nonce, and is not even
+inside the PRNG cycle this controller scans (that card's PRNG is not the
+classic LFSR). The nonce is per-card. The internal attack on an unknown
+sector therefore stays blocked on these clones; an external reader (or
+reverse-engineering the clone's nonce generation) is the remaining path.
