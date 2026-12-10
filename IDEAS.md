@@ -1025,3 +1025,25 @@ calentó el S10 hasta ~76 °C con carga alta):
 - **Fases**: (1) Lockdown software con Sensors Off + APIs de radio/telefonía y estado honesto;
   (2) intento de power-down de cámara/mic vía kernel solo si el S10 lo permite y se mide;
   (3) no presentar hardware hasta validarlo. La UI debe distinguir “software” de “hardware verificado”.
+
+## 2026-12-10 — LambdaOS Viability Checker (idea)
+
+**Idea (backlog; nothing implemented yet).** A standalone APK that anyone can
+install, before trying to flash LambdaOS, to verify whether their phone is
+compatible. Motivated by the future ports to other models (today only the
+Galaxy S10 `beyond1lte` is supported).
+
+The app would check, without requiring root and with a clear per-item report:
+
+- Exact model (`ro.product.model`/`ro.product.device`) against the supported
+  list, with an explicit "untested" warning for unknown models.
+- SoC and architecture (LambdaOS is arm64 Exynos; today only Exynos 9820).
+- Bootloader state (unlocked/unlockable) and Knox/eFuse if detectable.
+- Partitions and storage (ROM size, super/rw...).
+- Key peripherals for the project's goals: WLAN (chipset and monitor/injection
+  support), NFC (controller), Bluetooth, USB, radio.
+- Results presented in the Operator visual system (near-black/off-white) with
+  "apt / partially apt / not apt" and which functions would be lost.
+
+Phase 2 (when more devices exist): fetch the compatibility list from an
+endpoint, and collect opt-in anonymous reports to prioritize ports.
