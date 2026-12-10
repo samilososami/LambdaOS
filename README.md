@@ -88,15 +88,34 @@ boot magic itself — made persistent across resets. The S10 now boots firmware 
 build, with a working memory-read primitive and our own handlers. The stock
 recovery path remains available and has been re-verified after every experiment.
 
-This gives us full control of the NFC emitter. It is the base on top of which the
-attacks and recovery workflows that normally require dedicated hardware costing
-hundreds of dollars are integrated: dictionary and known-key workflows already
-use the standard API; card emulation, nonce capture, mfkey32 and the reader-side
-attacks are being built on this firmware.
+This gives us full control of the NFC emitter, and the control has been turned
+into verified capabilities, one gate at a time:
 
-The engineering record, the verification boundaries and the remaining gates are
-documented in
-[`alpha/docs/nfc-controller-2026-12-02.md`](alpha/docs/nfc-controller-2026-12-02.md).
+- **Mifare Classic dictionary checking works end to end on the phone** — the
+  stock stack with a patched JNI layer authenticates known keys against real
+  cards, verified on the reference device.
+- **Raw reader-mode frames transmit from a research session**, and the full
+  authentication register map (key, UID, nonce, encrypted challenge and
+  encrypted answer) is read out of the RF block after every authentication —
+  the hardware facts the stock firmware never exposes.
+- **The nested attack primitive is proven on the stock controller**, with the
+  per-card nonce model root-caused and the chain validated end to end on the
+  reference cards.
+- **Card emulation runs on this controller**: the research emulation payload
+  was ported to the S3NRN82's Cortex-M0 and boots, and the phone now answers
+  the air interface — a Flipper Zero reads the emulated identity (UID, ATQA,
+  SAK) over the air at the ISO 14443-3A level.
+
+The remaining frontier is full Mifare Classic authentication of the emulated
+card against real readers, which is what turns mfkey32 into a field technique.
+That line is actively under research; its complete engineering record will be
+published as a dedicated LambdaProject repository when the capability is
+finished, so others can port it as a whole.
+
+The firmware engineering record, the verification boundaries and the
+per-capability roadmaps are documented in
+[`alpha/docs/nfc-controller-2026-12-02.md`](alpha/docs/nfc-controller-2026-12-02.md)
+and [`docs/nfc/`](docs/nfc/).
 
 ### Lambda Operator and Core
 
@@ -135,6 +154,7 @@ and the current ROM does not bundle Lamb. See [the checkpoint](docs/LAMB-CHECKPO
 | ROM line | `0.1.0-alpha.2` |
 | Operator source | `0.2.0-operator.4` (`versionCode 24`) |
 | Kernel line | `4.14.356-lambdaos+` |
+| NFC research | Controller firmware under our control; dictionary, raw TX, nested primitive and over-the-air emulation identity verified |
 | Google apps | Not bundled |
 | Other device variants | Not validated |
 | Public flashable release | Not yet published |

@@ -17,7 +17,7 @@ No card keys, device credentials or vendor firmware images are published.
 | 4 | Nested attack | **primitive proven on device**; candidate disambiguation is the remaining cost | [nested.md](nested.md) |
 | 5 | Hardnested | blocked by the same parity limit; low priority for classic-PRNG cards | [hardnested.md](hardnested.md) |
 | 6 | Darkside | **blocked by the controller** (needs caller-parity TX in reader mode) | [darkside.md](darkside.md) |
-| 7 | Card emulation (phone acts as a MIFARE card) | research firmware found; port to this app not booting yet | [emulation.md](emulation.md) |
+| 7 | Card emulation (phone acts as a MIFARE card) | **ported and booting**: identity answered over the air (Flipper reads UID/ATQA/SAK); MIFARE-auth integration is the active frontier | [emulation.md](emulation.md) |
 
 ## What the integration gives
 
@@ -25,8 +25,11 @@ No card keys, device credentials or vendor firmware images are published.
 - Capture + mfkey32: recover the key a *reader* uses, from the exchanges the
   phone performs or observes.
 - Nested: recover a card sector key from a single known key on another sector.
-- Emulation (planned): present a card to a real reader, which is what unlocks
-  mfkey32 against real installations.
+- Emulation: present a card to a real reader, which is what unlocks
+  mfkey32 against real installations. The identity layer already answers the
+  air interface; the authenticated-session layer is the active research line,
+  and its full record will be published as a dedicated LambdaProject
+  repository once the capability is complete.
 
 ## Hardware facts worth remembering
 

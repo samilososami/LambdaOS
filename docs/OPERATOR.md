@@ -1,7 +1,9 @@
 # Lambda Operator status
 
-Snapshot date: 22 November 2026. Package `org.lambdaproject.lambda`, development
-version `0.2.0-operator.4` (`versionCode 24`).
+Snapshot date: 10 December 2026. Package `org.lambdaproject.lambda`, development
+version `0.2.0-operator.4` (`versionCode 24`). The feature set below is
+unchanged since the November milestone; recent project effort has been
+concentrated on the NFC research line (see [`nfc/`](nfc/)).
 
 ## Implemented in the published source
 
