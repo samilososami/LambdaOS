@@ -65,7 +65,7 @@ So the only remaining oracle is the card itself: try each candidate key.
 | reset per candidate without canary | 7.2 candidates/s | **33% timeouts**, indistinguishable from a wrong key |
 
 At 6.0/s, 61,627 candidates are **~2 h 51 min** of pure testing, and roughly
-**3–4 h** including batch restarts. That is the number we quote: deriving one
+**3–4 h** including batch restarts. That is the number I quote: deriving one
 sector key from another currently costs about three hours on the phone.
 
 ## Why more known keys do not help
@@ -162,7 +162,7 @@ the RF task (beyond the 292-byte payload; needs RAM-resident code).
 
 ## External material review (Iskuri / Pen Test Partners repo)
 
-Reviewed the public S3NRN82 research repository and our own docs:
+Reviewed the public S3NRN82 research repository and my own docs:
 
 - **No new lever** for the session reset, the RX parity, a second sample or a
   cheaper nested formulation. Their parity work is TX-side for card
@@ -176,9 +176,9 @@ Reviewed the public S3NRN82 research repository and our own docs:
   event context instead of deadlocking the task that services TX-done.
 - It does not raise the ceiling by itself: the reset between auth attempts
   still needs the stock deactivate + discovery (~80–120 ms).
-- Their firmware is a different build from ours (`sha256 fa3ba589…` vs
+- Their firmware is a different build from mine (`sha256 fa3ba589…` vs
   `dbd046e0…`); their addresses (`0x177xx`, `0x8EB1`, `0x9E73`) do not map
-  onto our app, as documented in [emulation.md](emulation.md).
+  onto my app, as documented in [emulation.md](emulation.md).
 
 **Net**: the fastest practical path for an unknown sector remains the
 known-key candidate scan (~3 h unattended) or an external reader.

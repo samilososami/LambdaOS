@@ -72,7 +72,7 @@ identified as design material rather than implemented screens.
 See the [kernel source snapshot](kernel/README.md) and
 [capability matrix](kernel/CAPABILITY-MATRIX.md).
 
-### NFC: our own controller firmware
+### NFC: my own controller firmware
 
 The NFC line is one of the most demanding parts of the project, and the one I am
 proudest of. The S10's Samsung S3NRN82 controller normally runs a closed
@@ -80,15 +80,15 @@ firmware that only speaks standard NCI: authentication happens inside the chip
 and the host never sees parity, nonces or raw frames. That makes key recovery
 and full Mifare Classic emulation impossible, no matter how good the app is.
 
-We worked through the controller: its stock application image, the NCI and
+I worked through the controller: its stock application image, the NCI and
 vendor command dispatcher, the bootloader and its signature check. The result is
 a custom firmware built from the phone's own stock image, written to the
 controller, booted through the bootloader, and — after teaching it to program the
-boot magic itself — made persistent across resets. The S10 now boots firmware we
-build, with a working memory-read primitive and our own handlers. The stock
+boot magic itself — made persistent across resets. The S10 now boots firmware I
+build, with a working memory-read primitive and my own handlers. The stock
 recovery path remains available and has been re-verified after every experiment.
 
-This gives us full control of the NFC emitter, and the control has been turned
+This gives me full control of the NFC emitter, and the control has been turned
 into verified capabilities, one gate at a time:
 
 - **Mifare Classic dictionary checking works end to end on the phone** — the
@@ -154,7 +154,7 @@ and the current ROM does not bundle Lamb. See [the checkpoint](docs/LAMB-CHECKPO
 | ROM line | `0.1.0-alpha.2` |
 | Operator source | `0.2.0-operator.4` (`versionCode 24`) |
 | Kernel line | `4.14.356-lambdaos+` |
-| NFC research | Controller firmware under our control; dictionary, raw TX, nested primitive and over-the-air emulation identity verified |
+| NFC research | Controller firmware under my control; dictionary, raw TX, nested primitive and over-the-air emulation identity verified |
 | Google apps | Not bundled |
 | Other device variants | Not validated |
 | Public flashable release | Not yet published |
@@ -220,9 +220,21 @@ Built on Android Open Source Project, LineageOS, the Samsung Exynos community
 and the upstream projects named in [NOTICE.md](NOTICE.md). LambdaOS is independent
 and is not affiliated with Samsung or LineageOS.
 
+## AI assistance
+
+A large part of the day-to-day work on LambdaOS has been assisted by Claude
+(Anthropic). I use it to lighten the project and to implement more functions,
+and better ones, than I could alone in the same time — from long reverse
+engineering sessions to the repetitive parts of builds and verification. To be
+clear about ownership: every implementation in this repository is my own idea
+and design, I have personally reviewed everything published here, and getting
+each capability physically verified on real hardware has been arduous work
+that no assistant can do for me. The project's direction, decisions and
+boundaries are entirely mine.
+
 ## Support
 
-LambdaOS is developed by one person, alongside my studies. Supporting the
+LambdaOS is developed just by me, alongside my studies. Supporting the
 project is completely optional: nothing here is paid, and nothing changes if
 you don't. Every contribution goes towards hardware, time and motivation to
 keep going.

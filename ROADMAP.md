@@ -21,7 +21,7 @@ published only when each line reaches its completion gate.
 - Lamb model work is preserved and paused; no fine-tuning has started.
 - NFC research has progressed the furthest of any line, in stages, each one
   physically verified on the reference phone before the next was attempted:
-  - the S3NRN82 controller runs firmware we build: the bootloader chain
+  - the S3NRN82 controller runs firmware I build: the bootloader chain
     (stock `cmd2` → custom `cmd4` → `cmd5` status 6), the decoy boot path, a
     memory-read primitive that dumped the S10 bootloader (byte-identical to
     the public S9 dump) and persistence across resets are all verified;

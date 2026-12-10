@@ -112,7 +112,7 @@ GGUF-only releases, unknown abliterator.
   through 2026, HTTP 500s on some builds, thinking-mode toggle issues. Pin a
   build, verify with the community fixed template, or use the `qwen3_coder`
   parser on vLLM.
-- Qwen3.5-2B (2026 generation) is a different model from the Qwen3.5-2B we
+- Qwen3.5-2B (2026 generation) is a different model from the Qwen3.5-2B I
   screened locally; the local model is the one measured at 20/20 tools.
 - Granite 4.1-3B has a native llama.cpp handler; Granite 4.0 needed a fix
   (PR #20804). Granite 4.2-3B support was not confirmed.

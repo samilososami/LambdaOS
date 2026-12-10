@@ -15,7 +15,7 @@ Status: implemented, installed and device-tested as `0.2.0-operator.21`
   `setLockTaskPackages` + `startLockTask` when Lambda is device owner or the
   package is allowlisted, and `exitKiosk()` runs before every finish/handoff.
 - **Bug found while testing**: `finish()` while the task was locked froze the
-  screen (our `finishing` flag was set but the system did not remove the
+  screen (my `finishing` flag was set but the system did not remove the
   activity) and `am force-stop` was ignored while locked. `finishNow()` now
   stops lock task first and then finishes; a root `kill -9` of the UI process
   also releases the mode.

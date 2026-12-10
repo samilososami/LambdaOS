@@ -56,7 +56,7 @@ Do not commit or share `.env*`, `.vercel/`, credentials, signing keys, device ba
 
 ## Support
 
-LambdaOS is developed by one person, alongside my studies. Supporting the
+LambdaOS is developed just by me, alongside my studies. Supporting the
 project is completely optional: nothing on this site is paid, and nothing
 changes if you don't.
 

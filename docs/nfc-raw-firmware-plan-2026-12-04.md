@@ -74,8 +74,8 @@ raw frames, to obtain the full nonce and then the card's response.
 
 Update 2 (two-step auth works): after the raw AUTH the RF session stays open
 and a second raw frame is transmitted. `10 60 04` returns `10 <2 bytes> 00`,
-and sending our own 8-byte challenge (`10 00 00 00 00 00 00 00 00`) gets a
-NAK `10 04 00` from the card. That is the darkside primitive: we control the
+and sending my own 8-byte challenge (`10 00 00 00 00 00 00 00 00`) gets a
+NAK `10 04 00` from the card. That is the darkside primitive: I control the
 challenge bytes and observe the card's answer.
 
 Two problems remain:
@@ -116,7 +116,7 @@ reader-side equivalent is the open question.
 **Phase B - raw AUTH frame.**
 - Patch the raw handler (0x1DF5A) to route `0x60/0x61` (and arbitrary
   opcodes) to the send path.
-- Verify we can send `60 block` and receive the card's 4-byte `nt`; then send
+- Verify I can send `60 block` and receive the card's 4-byte `nt`; then send
   a full 8-byte challenge and read the card's response through the RF block
   or the raw response path.
 
@@ -294,7 +294,7 @@ The executable region ends where the handler ends (stubs at `0x2318C`, `0x23190`
 `0x23200`, `0x23800` all crash; the handler at `0x23068` runs). So all new code
 must live **inside the handler's own bytes** (currently ~292 bytes).
 
-Calling the stock send function `0x1E48C` cold from our vendor branch does not
+Calling the stock send function `0x1E48C` cold from my vendor branch does not
 work (`2f 28 02 0b 04` gets no response): the raw handler's case sets up state
 that the call needs.
 
@@ -315,7 +315,7 @@ Design for the firmware auth (next session):
    - return to `0x1E00A`.
 4. Results (nt, at_enc, status) can be read by the host through the **stock**
    command `2f 24 04 <addr32>` (8 bytes) or stored in a small buffer; dropping
-   our read/write commands frees handler space for Crypto1.
+   my read/write commands frees handler space for Crypto1.
 
 Device state: stock restored, MIFARE re-enabled (RFREG), Enforcing, mState=on.
 

@@ -39,11 +39,11 @@ mouse through a hub works through Android input.
   (`CONFIG_EXYNOS_DISPLAYPORT`, `dp_sec` sysfs) and Android exposes external
   displays. Use a `Presentation` with a `SurfaceView` fed by an RFB client,
   plus a phone-side trackpad UI. LineageOS has no Samsung DeX framework, so
-  this is our own desktop (mirror/extend), and DP audio is not routed on
+  this is my own desktop (mirror/extend), and DP audio is not routed on
   LineageOS (separate work).
 - **Wireless**: the LineageOS 22.2 tree enables `config_enableWifiDisplay=true`,
   P2P and WFD encoders. The AOSP path mirrors the primary display; an
-  independent desktop needs our own WFD source (or a LEX receiver app).
+  independent desktop needs my own WFD source (or a LEX receiver app).
   First gate: test native Miracast mirroring against a real sink.
 - **Input**: the phone UI sends events to the RFB session directly; for
   Android displays, `INJECT_EVENTS` requires a system app or signature
@@ -67,7 +67,7 @@ mouse through a hub works through Android input.
   available to validate it.
 - **H6 (partially scaffolded)**: wireless discovery works (a real LG webOS TV
   advertising WFD was found); `connectWifiDisplay` and native Miracast remain
-  untested; an independent desktop still needs our own WFD source.
+  untested; an independent desktop still needs my own WFD source.
 
 ## Gates / risks
 

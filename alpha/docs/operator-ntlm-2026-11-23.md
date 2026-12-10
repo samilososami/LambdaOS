@@ -124,7 +124,7 @@ verification; WinHTTP services may never send NTLM. This remains open in
 - No real Windows client yet: Windows SPNEGO behaviour, WPAD auto-detect and
   the practical LLMNR/NBT-NS trigger rate still need a physical test.
 - macOS only in limited proxy/SMB cases; Android/iOS never send NetNTLM.
-- SMB1-only clients are not served (we answer with SMB2).
+- SMB1-only clients are not served (the responder answers with SMB2).
 - IPv6 LLMNR/mDNS and IPv6 WPAD are not implemented; IPv4 only.
 - NTLM relay is out of scope. Cracking NetNTLMv2 needs hashcat/John outside
   the device; the Lambda cracker remains WPA-only.

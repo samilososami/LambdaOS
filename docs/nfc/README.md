@@ -5,7 +5,7 @@ S10 itself into a complete MIFARE research tool — reader, dictionary checker,
 key-recovery platform and card emulator — with no external hardware beyond a
 Flipper Zero used as the reference reader.
 
-Everything here is authorized lab work on the authors' own phone, cards and
+Everything here is authorized lab work on my own phone, cards and
 readers. No card keys, device credentials or vendor firmware images are
 published. The reference cards' identifiers appear below as demo facts; their
 keys do not.
@@ -22,10 +22,10 @@ emulation are impossible no matter how good the app layer is. There is no
 public documentation for this controller, no datasheet for its RF register
 block, and no SDK. The public head start that exists is the S3NRN82 bootloader
 research (`pr0misc/Samsung_S3NRN82_Research`, plus the public S9 firmware dump
-it works from): it gave us the bootloader's framing and the signature-overflow
+it works from): it gave me the bootloader's framing and the signature-overflow
 behavior. Everything above the bootloader — the app image, the NCI and vendor
 command dispatchers, the RF register map, the listen-mode machinery, the attack
-paths — we mapped ourselves, byte by byte, on our own hardware.
+paths — I mapped myself, byte by byte, on my own hardware.
 
 The work is long for a simple reason: every capability gate is a physical
 experiment. A disassembly hypothesis is only worth something after the phone
@@ -35,7 +35,7 @@ answers over the air.
 
 | # | Capability | Status | Sub-roadmap |
 |---|---|---|---|
-| 1 | Card detection and identification (NFC-Tools-style scan: UID, ATQA, SAK, tech list; standard NTAG/NDEF basics) | **essentially complete** — stock stack plus our JNI MIFARE patches; scan and known-key sector reads verified on device | [detection.md](detection.md) |
+| 1 | Card detection and identification (NFC-Tools-style scan: UID, ATQA, SAK, tech list; standard NTAG/NDEF basics) | **essentially complete** — stock stack plus my JNI MIFARE patches; scan and known-key sector reads verified on device | [detection.md](detection.md) |
 | 2 | Card emulation (the phone presents itself as a MIFARE Classic card) | identity layer **done and verified over the air**; the authenticated-session leg is the active frontier | [emulation.md](emulation.md) |
 | 3 | Nonce recovery (emulation + mfkey32 against real readers) | capture and solver **done and validated** (recovers the reader's key from captured exchanges, proven with known and deliberately wrong keys); capturing an arbitrary real reader's challenge awaits emulation completion | [reader-capture-mfkey32.md](reader-capture-mfkey32.md) |
 | 4 | Dictionary check | **done and verified end to end** on device | [dictionary.md](dictionary.md) |
@@ -53,11 +53,11 @@ reverse-engineering, register maps, session procedures and attack workflows —
 will be published as its own LambdaProject repository so it can be ported as a
 whole.
 
-## How we actually work (the procedures)
+## How I actually work (the procedures)
 
 - **Stock firmware acquisition and reverse engineering.** The controller's
   application image comes from Samsung's own firmware package for the device.
-  It is disassembled statically (Cortex-M0 Thumb), and every function we rely on
+  It is disassembled statically (Cortex-M0 Thumb), and every function I rely on
   — the NCI core, the vendor command dispatcher, the listen-mode setup, the RF
   driver block, the interrupt vectors — is identified by reading the code and
   then confirmed on the chip. The address convention that unlocked real code
@@ -68,9 +68,9 @@ whole.
   command REPL that reads and writes controller memory over the vendor channel.
   One experiment per hypothesis, one stock restore after every session.
 - **The Flipper Zero as the air-side instrument.** The Flipper is the reference
-  reader for the whole line: its `scanner`/`detect` flows tell us what a real
+  reader for the whole line: its `scanner`/`detect` flows tell me what a real
   reader sees, its MIFARE dump drives the auth experiments, and its raw
-  frame console lets us send exact bytes to the phone and watch exact bytes
+  frame console lets me send exact bytes to the phone and watch exact bytes
   come back.
 - **Dictionary verification against a real MIFARE Classic 1K card.** The
   end-to-end dictionary fix (a JNI vendor-command translation layer missing
@@ -78,9 +78,9 @@ whole.
   sectors of the reference card on the phone itself.
 - **Automated emulation testing.** The emulation runs on the S10 with the
   Flipper placed on top of it; a scripted loop runs reader-side scans and dumps
-  against the phone while our instrumentation counts every protocol step
+  against the phone while my instrumentation counts every protocol step
   inside the controller. Failures are read as instrument data, not guessed.
-- **Learning the real flow by comparison.** Before emulating, we scanned real
+- **Learning the real flow by comparison.** Before emulating, I scanned real
   cards with the Flipper to know exactly what a healthy MIFARE exchange looks
   like at each layer — timing, framing, parity — and then compared, step by
   step, what the Flipper sees when it scans the S10 instead of a card. Several
@@ -99,7 +99,7 @@ Solved, and worth remembering:
   state machine and its vendor command set were mapped entirely by disassembly
   and experiment.
 - **The bootloader signature chain.** The controller verifies the firmware
-  hash on every boot; running our own code required finding the overflow path,
+  hash on every boot; running my own code required finding the overflow path,
   proving the decoy boot, and building a session procedure around the one
   window where a modified image executes.
 - **The address space.** The CPU executes the app image at file offset +
@@ -109,7 +109,7 @@ Solved, and worth remembering:
   execution below the app stack.
 - **Interrupt fragility.** The RF interrupts run on the app's live stack;
   hooking them naively crashes the chip. The working pattern is a tail-call
-  that runs our state machine and then jumps to the stock handler with a
+  that runs my state machine and then jumps to the stock handler with a
   pristine exception frame.
 - **AOSP's missing MIFARE layer.** Android's `MifareClassic` API only works
   with NXP/Samsung JNI extensions; LineageOS has none, so the pseudo-commands
@@ -125,7 +125,7 @@ Current, and hard (this is the real cost of the last mile):
 - **The authenticated-session leg of the emulation.** The identity layer
   answers the air interface perfectly; completing a full MIFARE authentication
   against a real reader requires the card-side cryptography to ride the
-  controller's own listen machinery — the part of the closed firmware we
+  controller's own listen machinery — the part of the closed firmware I
   understand least, and the part no public research covers. This is the active
   research frontier, measured experiment by experiment.
 - **Everything must be re-verified physically.** A host-side pass is never a
@@ -149,7 +149,7 @@ Current, and hard (this is the real cost of the last mile):
 
 ## Safety and scope
 
-All experiments run on the authors' own phone, cards and readers. Radio
+All experiments run on my own phone, cards and readers. Radio
 discovery is not authorization. Sessions always end with the stock firmware
 restored, MIFARE legacy mode re-enabled, SELinux Enforcing and the Android NFC
 stack back to `mState=on`. No card keys, device credentials, raw captures or

@@ -5,7 +5,7 @@
 - **Stock** (`s10_app.bin`, Samsung): what the Android HAL runs. Used for the
   dictionary check, normal NFC, and — discovered later — for the attacks
   themselves through a custom NCI driver.
-- **LambdaCoil**: a stock image plus our own payload in the app padding
+- **LambdaCoil**: a stock image plus my own payload in the app padding
   (handler at `0x23068`, entered through a patched BL at `0xfbe0`). It only
   runs inside a post-smash session: the bootloader re-verifies the image on
   every power cycle, so a modified image never survives one. The payload

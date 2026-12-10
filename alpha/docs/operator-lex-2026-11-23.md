@@ -66,7 +66,7 @@ independent code review (see below).
   runs `stop.sh`; the notification probes the desktop ports every 30 s when no
   viewer polls; the synthetic task id is `lex.desktop` (outside the accepted
   request-id alphabet); stop reports `stop_incomplete` if a listener survives;
-  the start script verifies the VNC port and that websockify is ours, validates
+  the start script verifies the VNC port and that websockify is mine, validates
   the geometry, and cleans up via a trap/stop on failure; the installer has an
   EXIT trap and an extraction marker; the wireless activity closes its P2P
   channel; the viewer is `singleTop`, pauses its status poll, and cancels a

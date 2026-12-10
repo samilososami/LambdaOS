@@ -383,14 +383,14 @@ is recorded below.
 
 ### Minimal patched image boots (2026-12-02)
 
-The first image built from the stock app by us (not pr0misc) was tested: a
+The first image built from the stock app by me (not pr0misc) was tested: a
 2-byte patch at `0xfbe6` (`ldrb r2,[r1]` → `movs r2,#0x7E`) in the OID `0x28`
 handler, which answers the HAL version ping (`2f 28 01 12`). It was written
 with the decoy chain (stock `cmd2`, `cmd4`, `cmd5` status 6) and booted through
 the overflow. The test tool returned `4f 28 02 00 7E` (stock: `00 12`),
 proving the patched image runs. The image hash is `1a05e800…`; the stock
 recovery restored the NFC afterwards (`37/37`, `mState=on`). This validates the
-write → overflow → boot pipeline with our own image; the pr0misc image failure
+write → overflow → boot pipeline with my own image; the pr0misc image failure
 was its payload, not the method. Next: an own read primitive (a handler that
 returns memory) to dump the bootloader, then raw RF mode.
 
@@ -445,7 +445,7 @@ returns memory) to dump the bootloader, then raw RF mode.
   `0x40020048` bit length.
 - The bootloader's interrupt vectors dispatch through a RAM table at
   `0x20000000` (IRQ n → `[0x20000000 + 4n]`), so any interrupt can be hooked by
-  writing a pointer in RAM from our firmware, without touching the bootloader.
+  writing a pointer in RAM from my firmware, without touching the bootloader.
 - RAM is 12 KB (`0x20000000–0x20002FFF`); reads above it fault (recovered by the
   HAL power cycle).
 - IRQ12's handler (`0x9F56`, entry at `0x20000030`) touches the RF SAK register
@@ -458,7 +458,7 @@ returns memory) to dump the bootloader, then raw RF mode.
 ### RF hook test (2026-12-02)
 
 - The app's interrupt-vector source array lives at `0x24B80–0x24BB8`; the IRQ12
-  entry is the literal `0x9F57` at `0x24BAC`. Patching that literal to our
+  entry is the literal `0x9F57` at `0x24BAC`. Patching that literal to my
   trampoline address makes the app install the hook at every boot — verified on
   device: `[0x20000030] == 0x25069` after the decoy boot.
 - IRQ12 did not fire during HAL-driven NFC without a card (the capture counter
@@ -486,7 +486,7 @@ returns memory) to dump the bootloader, then raw RF mode.
   start/stop cycles). Reading a card-session capture therefore requires either
   flushing it to flash during the session (with flash-program stall risks) or a
   session in which the host itself drives the RF exchange.
-- Both options are open; the card-side emulation path (where our firmware
+- Both options are open; the card-side emulation path (where my firmware
   generates the nonces) is the more direct route to mfkey32, while the
   reader-side capture needs the flush design. The stock image was restored
   after the experiments (`mState=on`).

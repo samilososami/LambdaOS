@@ -8,7 +8,7 @@ same in-session encrypted-auth exchange plus a meet-in-the-middle over the key
 space, and it consumes the **parity bits of the card's response** to filter
 candidates.
 
-## Why it is not the tool for our cards
+## Why it is not the tool for my cards
 
 - The test cards follow the **classic MIFARE LFSR** (nonce distances measured
   over the full 2^32 space are consistent modulo 65535), so nested applies and

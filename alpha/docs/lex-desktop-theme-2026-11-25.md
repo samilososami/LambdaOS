@@ -8,7 +8,7 @@ Date: 2026-11-25. Device: SM-G973F (`beyond1lte`), Kali arm64 chroot at
 Three independent reviews (keep XFCE slim / switch to openbox / switch to
 Wayland) and a cross-examination round reached:
 
-- **Wayland (labwc + wayvnc)**: not lighter, needs ZRLE in our client and a
+- **Wayland (labwc + wayvnc)**: not lighter, needs ZRLE in my client and a
   measured spike; deferred.
 - **Openbox + custom bar**: real delta vs slim XFCE is ~25-35 MB, within the
   estimate error, and costs a new WM theme/menu. Conceded by its own advocate.
