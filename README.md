@@ -211,6 +211,25 @@ scoped to an explicitly authorized target and should comply with applicable law.
 The project does not treat a tool exit code, generated text or visible SSID as
 proof of success or permission.
 
+## License
+
+LambdaOS is a multi-license project.
+
+- My own original project code — including the Lambda Operator and Core app
+  under [`alpha/apps/Lambda/src`](alpha/apps/Lambda/src) — is licensed under
+  **GPL-3.0-or-later**; see [`LICENSE`](LICENSE).
+- The Lambda kernel line and its patches follow the upstream Linux kernel
+  license, **GPL-2.0**.
+- Platform integration derived from AOSP and LineageOS (Settings, SystemUI,
+  Telephony, Seedvault, SetupWizard) keeps its upstream **Apache-2.0** notices.
+- The WPS integration adapter (OneShot-Extended / Pixiewps) is
+  **GPL-2.0-or-later**.
+- Fonts, icons and other third-party material keep their own licenses.
+
+Each component's exact terms and attribution are recorded in
+[NOTICE.md](NOTICE.md). Where a file carries its own SPDX or copyright header,
+that header governs that file.
+
 ## Credits
 
 Created by **Sami González Kamel** — [@samilososami](https://github.com/samilososami)

@@ -42,6 +42,7 @@ Original concepts and generated artwork are archived for the project's design
 work. This publication does not assign a new blanket license to all artwork,
 trademarks or newly authored code without an explicit license notice.
 
-No public license has yet been selected for the project-specific material that
-has no existing license notice. Contact the maintainer about reuse of that
-material. This does not restrict rights already granted by upstream licenses.
+Project-specific code that has no existing license notice is licensed under
+**GPL-3.0-or-later** (see [`LICENSE`](LICENSE)), except where a file carries its
+own SPDX or copyright header, which governs that file. This does not restrict
+rights already granted by upstream licenses.
